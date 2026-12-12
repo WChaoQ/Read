@@ -59,14 +59,26 @@ class MainActivity : ComponentActivity() {
 
     private fun extract(intent: Intent?): List<Uri> {
         intent ?: return emptyList()
-        return when (intent.action) {
+        val shared = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(
                 @Suppress("DEPRECATION")
                 (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
             )
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                (intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList())
+            }
             else -> emptyList()
         }
+        // 部分文件管理器只通过 ClipData 传递 URI；统一合并并去重，兼容单文件与多文件分享。
+        val clipped = buildList {
+            val clip = intent.clipData ?: return@buildList
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let(::add)
+            }
+        }
+        return (shared + clipped).distinct()
     }
 }
 
