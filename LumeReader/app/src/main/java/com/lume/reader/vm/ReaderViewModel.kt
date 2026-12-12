@@ -19,6 +19,7 @@ import com.lume.reader.format.MarkdownParser
 import com.lume.reader.format.PdfBook
 import com.lume.reader.format.RichDoc
 import com.lume.reader.format.TxtParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -296,6 +297,10 @@ class ReaderViewModel(
     // ------------------------------------------------------------------ 章节
 
     private var openingChapter = -1
+    /** 新的章节请求会取消旧请求，避免快速连续点目录时旧章节晚到并覆盖新状态。 */
+    private var chapterJob: Job? = null
+    /** 只保留最近一次章节附近的预取任务，避免快速翻章时堆积后台解压。 */
+    private var prefetchJob: Job? = null
 
     /**
      * 打开章节。EPUB 的 spine 里常有内容为空的项（封面、分隔页），
@@ -305,15 +310,21 @@ class ReaderViewModel(
         val book = epub ?: return
         if (index !in book.chapters.indices) return
         if (openingChapter == index) return
+        chapterJob?.cancel()
+        prefetchJob?.cancel()
         openingChapter = index
-        viewModelScope.launch {
+        chapterJob = viewModelScope.launch {
             var target = index
             var blocks: List<com.lume.reader.format.Block> = emptyList()
             try {
                 var hops = 0
                 while (hops <= 4) {
-                    val b = withContext(Dispatchers.IO) {
-                        runCatching { book.chapterBlocks(target) }.getOrElse { emptyList() }
+                    val b = try {
+                        withContext(Dispatchers.IO) { book.chapterBlocks(target) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
                     }
                     if (b.isNotEmpty()) {
                         blocks = b
@@ -363,10 +374,18 @@ class ReaderViewModel(
                 if (openingChapter == index) openingChapter = -1
             }
             // 预取前后章：来回翻章时命中缓存，减少解压与解析等待
-            viewModelScope.launch(Dispatchers.IO) {
+            prefetchJob = viewModelScope.launch(Dispatchers.IO) {
                 val bookRef = epub ?: return@launch
                 for (i in intArrayOf(target + 1, target - 1)) {
-                    if (i in bookRef.chapters.indices) runCatching { bookRef.chapterBlocks(i) }
+                    if (i in bookRef.chapters.indices) {
+                        try {
+                            bookRef.chapterBlocks(i)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // 预取失败不影响当前阅读；用户真正打开该章时会显示具体错误。
+                        }
+                    }
                 }
             }
         }
