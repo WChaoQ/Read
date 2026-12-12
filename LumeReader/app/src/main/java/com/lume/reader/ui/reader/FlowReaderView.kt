@@ -1,0 +1,905 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
+package com.lume.reader.ui.reader
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalOverscrollConfiguration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lume.reader.format.Block
+import com.lume.reader.format.BlockKind
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.LinkedHashMap
+import kotlin.coroutines.coroutineContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * 分页快照：blocks 与 pages 必须成对替换，绝不出现「新章的块 + 旧章的页」。
+ * chapterId 仅在切换章节时递增，用于重建阅读器的滚动状态并一次定位到位；
+ * 调整字号/行距等样式重排不改变它，阅读器不会重建、位置不丢失。
+ */
+data class PagesState(
+    val blocks: List<Block> = emptyList(),
+    val pages: List<Page> = emptyList(),
+    val complete: Boolean = false,
+    val chapterId: Int = 0,
+)
+
+/**
+ * 章间衔接页：连续滚动向后切章时，把切章前屏幕上可见的旧章末尾几页原样
+ * 保留在新列表最前面，并以同样的滚动偏移初始化列表。替换前后屏幕内容一致，
+ * 用户继续滑动时新章首页才从下方进入，而不是突然「跳到屏幕上方」。
+ * 衔接页自带上一章的 blocks，与新章页面互不干扰。
+ */
+data class ChapterBridge(
+    val pages: List<Page>,
+    val blocks: List<Block>,
+    val offsetPx: Int,
+)
+
+/**
+ * 后台整章预分页。切章时保留上一章完整画面，直到新章排版完成才【原子替换】，
+ * 因此没有「正在排版…」空白闪断、没有页数渐进增长引起的滚动抖动，也不会有残留帧。
+ */
+@Composable
+fun rememberPages(
+    blocks: List<Block>,
+    style: ReaderStyle,
+    widthPx: Int,
+    heightPx: Int,
+): State<PagesState> {
+    val density = LocalDensity.current
+    val resolver = LocalFontFamilyResolver.current
+    val direction = LocalLayoutDirection.current
+    val measurer = remember(resolver, density, direction) {
+        // 缓存加大：拖动字号/行距滑杆触发整章重排时，大部分块能直接命中缓存
+        TextMeasurer(resolver, density, direction, cacheSize = 48)
+    }
+    val state = remember { mutableStateOf(PagesState()) }
+    // 同一时刻只允许一个后台分页在跑：TextMeasurer 并非线程安全
+    val paginateMutex = remember { Mutex() }
+    val chapterId = remember { mutableIntStateOf(0) }
+
+    // 只在章节（blocks 身份）变化时递增；样式变化不递增
+    LaunchedEffect(blocks) { chapterId.intValue += 1 }
+
+    LaunchedEffect(blocks, style, widthPx, heightPx) {
+        if (blocks.isEmpty() || widthPx <= 0 || heightPx <= 0) {
+            state.value = PagesState(blocks, listOf(Page(emptyList())), true, chapterId.intValue)
+            return@LaunchedEffect
+        }
+        // 去抖：合并短时间内的连续变化（拖动行距/字号滑杆、窗口动画）
+        delay(30)
+        try {
+            val full = withContext(Dispatchers.Default) {
+                paginateMutex.withLock {
+                    Paginator(measurer).paginate(
+                        blocks, style, density, widthPx, heightPx,
+                        cancelled = { !coroutineContext.isActive },
+                    )
+                }
+            }
+            // 一次性发布完整结果：切章期间 UI 一直显示上一章，替换时块与页同批到达
+            state.value = PagesState(blocks, full, true, chapterId.intValue)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            // 任何排版异常都不允许击穿进程，降级为空结果
+            state.value = PagesState(blocks, emptyList(), true, chapterId.intValue)
+        }
+    }
+    return state
+}
+
+/**
+ * 原生阅读器：0 = 左右翻页（HorizontalPager），1 = 上下连续滚动（LazyColumn）。
+ * 两种模式共用同一套分页结果（Page/Slice），只保留可视页附近的组合。
+ *
+ * 章间自动续翻：滑过章尾继续朝前（或章首朝后）拖动/甩动，越过阈值即自动切章，
+ * 全程没有任何手动按钮。需要关闭系统的过度滚动效果——拉伸效果会吃掉边界处的
+ * 剩余位移，导致拿不到「用户还在继续滑」的信号。
+ */
+@Composable
+fun NativeReaderView(
+    blocks: List<Block>,
+    pages: List<Page>,
+    style: ReaderStyle,
+    pageHeightPx: Int,
+    pageWidthPx: Int,
+    marginPx: Int,
+    /** 阅读器实例创建时的起始页：切章时一次落到目标页，不再先显示第 0 页再动画跳过去。 */
+    initialPage: Int = 0,
+    /** 恢复位置时首个可见项已滚出的比例（相对该项高度），用于还原页内偏移。 */
+    targetScrollFraction: Float = 0f,
+    targetPage: Int?,
+    onTargetConsumed: () -> Unit,
+    onPageChanged: (Int, Int) -> Unit,
+    /** 高频滚动采样：页首内容锚点 + 页内比例，只写普通字段、不触发重组。 */
+    onScrollSample: (Int, Int, Float) -> Unit = { _, _, _ -> },
+    onTap: (Float, Float) -> Unit,
+    imageLoader: (String, Int) -> Bitmap?,
+    vertical: Boolean = false,
+    ready: Boolean = true,
+    hasPrev: Boolean = false,
+    hasNext: Boolean = false,
+    onFlipPastStart: () -> Unit = {},
+    onFlipPastEnd: () -> Unit = {},
+    /** 连续滚动向后续翻时用于保持画面连续的「旧章末尾几页」。 */
+    bridge: ChapterBridge? = null,
+    /** 续翻触发时把旧章末尾画面交给上层，供新章列表原样复现。 */
+    onBoundaryFlip: (forward: Boolean, carry: ChapterBridge?) -> Unit = { _, _ -> },
+    modifier: Modifier = Modifier,
+) {
+    if (pages.isEmpty()) {
+        Box(modifier.fillMaxSize())
+        return
+    }
+
+    // 章间续翻检测：接收列表/翻页器在边界处「吃不掉」的剩余位移与剩余速度
+    val density = LocalDensity.current
+    val handler = remember(vertical) { ChapterFlipHandler(vertical) }
+    // 列表状态提升到此：续翻触发的同一帧即可读到精确的滚动偏移，
+    // 供上层构造衔接页；切章后阅读器随 chapterId 重建，此时按该偏移初始化。
+    val last = pages.lastIndex.coerceAtLeast(0)
+    // 估算单项高度（页面 + 分割线），把持久化的滚动比例还原成像素偏移；
+    // 用比例而非像素存档，横竖屏 / 字号变化后仍落在同一处。
+    val itemHeightPx = pageHeightPx + with(density) { 23.dp.toPx() }.roundToInt()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (bridge != null) 0 else initialPage.coerceIn(0, last),
+        initialFirstVisibleItemScrollOffset = bridge?.offsetPx?.coerceAtLeast(0)
+            ?: (targetScrollFraction * itemHeightPx).roundToInt().coerceAtLeast(0),
+    )
+    handler.dragThreshold = with(density) { 52.dp.toPx() }
+    handler.flingThreshold = with(density) { 620.dp.toPx() }
+    handler.canBackward = ready && hasPrev
+    handler.canForward = ready && hasNext
+
+    // 触发续翻的这一刻，pages/blocks 仍完整属于旧章：截取屏幕上可见的末尾几页，
+    // 连同首个可见项的滚动偏移一起交给新章列表，替换前后画面完全一致。
+    fun captureBridge(): ChapterBridge? {
+        if (!vertical) return null
+        val carryCount = bridge?.pages?.size ?: 0
+        val firstPage = (listState.firstVisibleItemIndex - carryCount)
+            .coerceIn(0, pages.lastIndex.coerceAtLeast(0))
+        val carry = pages.subList(firstPage, pages.size)
+        if (carry.isEmpty()) return null
+        return ChapterBridge(carry, blocks, listState.firstVisibleItemScrollOffset.coerceAtLeast(0))
+    }
+    handler.onBackward = {
+        onBoundaryFlip(false, null)
+        onFlipPastStart()
+    }
+    handler.onForward = {
+        onBoundaryFlip(true, captureBridge())
+        onFlipPastEnd()
+    }
+
+    // 切章后清零累计并进入冷却，避免同一次手势连续跳两章
+    LaunchedEffect(blocks) { handler.reset() }
+
+    CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+        val readerModifier = modifier.nestedScroll(handler)
+        if (vertical) {
+            ContinuousReader(
+                pages = pages,
+                blocks = blocks,
+                style = style,
+                pageHeightPx = pageHeightPx,
+                pageWidthPx = pageWidthPx,
+                marginPx = marginPx,
+                targetPage = targetPage,
+                targetScrollFraction = targetScrollFraction,
+                itemHeightPx = itemHeightPx,
+                onTargetConsumed = onTargetConsumed,
+                onPageChanged = onPageChanged,
+                onScrollSample = onScrollSample,
+                onTap = onTap,
+                imageLoader = imageLoader,
+                listState = listState,
+                bridge = bridge,
+                modifier = readerModifier,
+            )
+        } else {
+            PagerReader(
+                pages = pages,
+                blocks = blocks,
+                style = style,
+                pageHeightPx = pageHeightPx,
+                pageWidthPx = pageWidthPx,
+                marginPx = marginPx,
+                initialPage = initialPage,
+                targetPage = targetPage,
+                onTargetConsumed = onTargetConsumed,
+                onPageChanged = onPageChanged,
+                onScrollSample = onScrollSample,
+                onTap = onTap,
+                imageLoader = imageLoader,
+                modifier = readerModifier,
+            )
+        }
+    }
+}
+
+/**
+ * 章间自动续翻：聚合边界处的剩余位移与剩余甩动速度，越阈值自动切章。
+ * 负值 = 朝章节末尾方向（列表向下 / 翻页向左），正值 = 朝章节开头方向。
+ */
+private class ChapterFlipHandler(private val vertical: Boolean) : NestedScrollConnection {
+    var dragThreshold: Float = 160f
+    var flingThreshold: Float = 1400f
+    var canBackward: Boolean = false
+    var canForward: Boolean = false
+    var onBackward: () -> Unit = {}
+    var onForward: () -> Unit = {}
+
+    private var acc = 0f
+    private var lastFlipAt = 0L
+
+    fun reset() {
+        acc = 0f
+    }
+
+    private fun coolingDown(): Boolean = System.currentTimeMillis() - lastFlipAt < 480
+
+    private fun fire(forward: Boolean) {
+        lastFlipAt = System.currentTimeMillis()
+        acc = 0f
+        if (forward) onForward() else onBackward()
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        val delta = if (vertical) available.y else available.x
+        if (delta == 0f) return Offset.Zero
+        // 方向反转时重新累计
+        acc = if (acc * delta < 0f) delta else acc + delta
+        if (coolingDown()) return Offset.Zero
+        when {
+            acc <= -dragThreshold && canForward -> fire(forward = true)
+            acc >= dragThreshold && canBackward -> fire(forward = false)
+        }
+        return Offset.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        val v = if (vertical) available.y else available.x
+        if (abs(v) > flingThreshold && !coolingDown()) {
+            when {
+                v < 0f && canForward -> fire(forward = true)
+                v > 0f && canBackward -> fire(forward = false)
+            }
+        }
+        acc = 0f
+        return Velocity.Zero
+    }
+}
+
+/** 左右翻页模式：HorizontalPager + 页间淡分割线。 */
+@Composable
+private fun PagerReader(
+    pages: List<Page>,
+    blocks: List<Block>,
+    style: ReaderStyle,
+    pageHeightPx: Int,
+    pageWidthPx: Int,
+    marginPx: Int,
+    initialPage: Int,
+    targetPage: Int?,
+    onTargetConsumed: () -> Unit,
+    onPageChanged: (Int, Int) -> Unit,
+    onScrollSample: (Int, Int, Float) -> Unit,
+    onTap: (Float, Float) -> Unit,
+    imageLoader: (String, Int) -> Bitmap?,
+    modifier: Modifier,
+) {
+    val last = pages.lastIndex.coerceAtLeast(0)
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, last),
+        pageCount = { pages.size },
+    )
+
+    LaunchedEffect(targetPage, pages) {
+        val target = targetPage ?: return@LaunchedEffect
+        val clamped = target.coerceIn(0, last)
+        if (pagerState.currentPage != clamped) pagerState.scrollToPage(clamped)
+        onTargetConsumed()
+    }
+
+    LaunchedEffect(pagerState, pages) {
+        snapshotFlow { pagerState.currentPage }.collect { idx ->
+            val page = idx.coerceIn(0, last)
+            val a = pages.getOrNull(page)?.slices?.firstOrNull()
+            // 翻页模式页内无滚动，比例恒为 0；锚点仍要上报，供退出时精确落盘
+            onScrollSample(a?.blockIndex ?: -1, a?.start ?: 0, 0f)
+            onPageChanged(page, pages.size)
+        }
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        modifier = modifier.fillMaxSize(),
+        beyondViewportPageCount = 1,
+        pageSpacing = 14.dp,
+    ) { index ->
+        val page = pages.getOrNull(index)
+        if (page != null) {
+            ReaderPage(
+                page = page,
+                blocks = blocks,
+                style = style,
+                pageHeightPx = pageHeightPx,
+                pageWidthPx = pageWidthPx,
+                marginPx = marginPx,
+                imageLoader = imageLoader,
+                onTap = { x, y -> onTap(x, y) },
+                edgeLine = true,
+            )
+        }
+    }
+}
+
+/** 上下连续滚动模式：LazyColumn 逐页排列，页与页之间一条淡分割线。 */
+@Composable
+private fun ContinuousReader(
+    pages: List<Page>,
+    blocks: List<Block>,
+    style: ReaderStyle,
+    pageHeightPx: Int,
+    pageWidthPx: Int,
+    marginPx: Int,
+    targetPage: Int?,
+    targetScrollFraction: Float,
+    itemHeightPx: Int,
+    onTargetConsumed: () -> Unit,
+    onPageChanged: (Int, Int) -> Unit,
+    onScrollSample: (Int, Int, Float) -> Unit,
+    onTap: (Float, Float) -> Unit,
+    imageLoader: (String, Int) -> Bitmap?,
+    listState: LazyListState,
+    bridge: ChapterBridge?,
+    modifier: Modifier,
+) {
+    val density = LocalDensity.current
+    val pageHeightDp = with(density) { pageHeightPx.toDp() }
+    val last = pages.lastIndex.coerceAtLeast(0)
+    // 衔接页占据列表最前若干项；其余索引需要减去衔接页数换算成新章内页号。
+    val carryPages = bridge?.pages.orEmpty()
+    val carryBlocks = bridge?.blocks.orEmpty()
+    val bridgeCount = carryPages.size
+    val itemCount = pages.size + bridgeCount
+    fun pageToItem(page: Int) = (page + bridgeCount).coerceIn(0, (itemCount - 1).coerceAtLeast(0))
+    fun itemToPage(item: Int) = (item - bridgeCount).coerceIn(0, last)
+
+    LaunchedEffect(targetPage, pages, bridgeCount, targetScrollFraction) {
+        val target = targetPage ?: return@LaunchedEffect
+        val item = pageToItem(target.coerceIn(0, last))
+        val offset = (targetScrollFraction * itemHeightPx).roundToInt().coerceAtLeast(0)
+        val sameItem = listState.firstVisibleItemIndex == item
+        val sameOffset = abs(listState.firstVisibleItemScrollOffset - offset) <= 2
+        if (!sameItem || !sameOffset) {
+            if (abs(item - listState.firstVisibleItemIndex) <= 2) {
+                listState.animateScrollToItem(item, offset)
+            } else {
+                listState.scrollToItem(item, offset)
+            }
+        }
+        onTargetConsumed()
+    }
+
+    // 页码变化时才更新进度（低频，才会触发重组与写盘）
+    LaunchedEffect(listState, pages.size, bridgeCount) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { item -> onPageChanged(itemToPage(item), pages.size) }
+    }
+
+    // 高频采样：只把「页首内容锚点 + 页内已滚出比例」写进普通字段，
+    // 不触碰任何 Compose State，因此每帧上报都不会引起重组或掉帧。
+    LaunchedEffect(listState, pages, bridgeCount) {
+        snapshotFlow {
+            val item = listState.firstVisibleItemIndex
+            val h = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
+            val f = if (h > 0) {
+                (listState.firstVisibleItemScrollOffset.toFloat() / h).coerceIn(0f, 1f)
+            } else 0f
+            item to f
+        }.collect { (item, f) ->
+            val page = itemToPage(item)
+            val a = pages.getOrNull(page)?.slices?.firstOrNull()
+            onScrollSample(a?.blockIndex ?: -1, a?.start ?: 0, f)
+        }
+    }
+
+    LazyColumn(state = listState, modifier = modifier.fillMaxSize()) {
+        items(
+            count = carryPages.size,
+            // Int key 用负数区间，与正常页的 0..n 不冲突；避免滚动时拼接字符串
+            key = { -(it + 1) },
+        ) { index ->
+            val page = carryPages[index]
+            Column(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(pageHeightDp)
+                ) {
+                    ReaderPage(
+                        page = page,
+                        blocks = carryBlocks,
+                        style = style,
+                        pageHeightPx = pageHeightPx,
+                        pageWidthPx = pageWidthPx,
+                        marginPx = marginPx,
+                        imageLoader = imageLoader,
+                        onTap = { x, y -> onTap(x, y) },
+                    )
+                }
+                PageDivider(style)
+            }
+        }
+        items(
+            count = pages.size,
+            key = { it },
+        ) { index ->
+            val page = pages.getOrNull(index)
+            Column(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(pageHeightDp)
+                ) {
+                    if (page != null) {
+                        ReaderPage(
+                            page = page,
+                            blocks = blocks,
+                            style = style,
+                            pageHeightPx = pageHeightPx,
+                            pageWidthPx = pageWidthPx,
+                            marginPx = marginPx,
+                            imageLoader = imageLoader,
+                            onTap = { x, y -> onTap(x, y) },
+                        )
+                    }
+                }
+                if (index < last) PageDivider(style)
+            }
+        }
+    }
+}
+
+/** 页与页之间的淡分割线。 */
+@Composable
+private fun PageDivider(style: ReaderStyle) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 36.dp, vertical = 11.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(style.border.copy(alpha = 0.32f))
+        )
+    }
+}
+
+@Composable
+private fun ReaderPage(
+    page: Page,
+    blocks: List<Block>,
+    style: ReaderStyle,
+    pageHeightPx: Int,
+    pageWidthPx: Int,
+    marginPx: Int,
+    imageLoader: (String, Int) -> Bitmap?,
+    onTap: (Float, Float) -> Unit,
+    edgeLine: Boolean = false,
+) {
+    val density = LocalDensity.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .drawBehind {
+                // 翻页模式下在页尾画一条淡竖线，与相邻页之间形成分割
+                if (edgeLine) {
+                    val stroke = 1.dp.toPx()
+                    val x = size.width - stroke / 2f
+                    drawLine(
+                        color = style.border.copy(alpha = 0.40f),
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = stroke,
+                    )
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onTap(
+                        (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                        (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+                    )
+                }
+            },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = with(density) { marginPx.toDp() }),
+            verticalArrangement = Arrangement.Top,
+        ) {
+            page.slices.forEachIndexed { index, slice ->
+                val block = blocks.getOrNull(slice.blockIndex) ?: return@forEachIndexed
+                if (index > 0) {
+                    Spacer(Modifier.height(style.spaceBefore(block)))
+                }
+                BlockView(
+                    block = block,
+                    slice = slice,
+                    style = style,
+                    pageHeightPx = pageHeightPx,
+                    pageWidthPx = pageWidthPx,
+                    imageLoader = imageLoader,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockView(
+    block: Block,
+    slice: Slice,
+    style: ReaderStyle,
+    pageHeightPx: Int,
+    pageWidthPx: Int,
+    imageLoader: (String, Int) -> Bitmap?,
+) {
+    val continuation = slice.start > 0
+    val density = LocalDensity.current
+
+    when (block.kind) {
+        BlockKind.IMAGE -> {
+            val path = block.imagePath.orEmpty()
+            val targetWidth = (pageWidthPx - with(density) { (style.insetLeft(block) + style.insetRight(block)).toPx() }).toInt()
+            val bitmap by produceState<Bitmap?>(initialValue = null, path, targetWidth) {
+                value = withContext(Dispatchers.IO) { imageLoader(path, targetWidth) }
+            }
+            val heightPx = Paginator.imageHeight(pageWidthPx.toFloat(), pageHeightPx, block.imageRatio)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(with(density) { heightPx.toDp() }),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bmp = bitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.72f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(style.surface)
+                    )
+                }
+            }
+        }
+
+        BlockKind.RULE -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .width(46.dp)
+                        .height(1.dp)
+                        .background(style.border)
+                )
+            }
+        }
+
+        BlockKind.TABLE -> TableBlockView(block, style, density, pageHeightPx)
+
+        BlockKind.CODE -> {
+            val text = rememberSliceText(block, slice, continuation, style)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(style.surface)
+                    .padding(horizontal = style.insetLeft(block), vertical = style.boxPadding(block)),
+            ) {
+                androidx.compose.material3.Text(
+                    text = text,
+                    style = style.textStyle(block, continuation),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        BlockKind.QUOTE -> {
+            val text = rememberSliceText(block, slice, continuation, style)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    // 淡色底衬只做绘制、不占布局，分页高度与绘制高度仍严格一致
+                    .drawBehind {
+                        drawRoundRect(
+                            color = style.surface.copy(alpha = 0.75f),
+                            cornerRadius = CornerRadius(10.dp.toPx()),
+                        )
+                    },
+            ) {
+                Box(
+                    Modifier
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .background(style.accent.copy(alpha = 0.55f))
+                )
+                Spacer(Modifier.width(12.dp))
+                androidx.compose.material3.Text(
+                    text = text,
+                    style = style.textStyle(block, continuation),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        BlockKind.LIST -> {
+            val text = rememberSliceText(block, slice, continuation, style)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = style.insetLeft(block)),
+            ) {
+                val marker = block.marker
+                if (!continuation && marker != null) {
+                    androidx.compose.material3.Text(
+                        text = marker,
+                        style = style.textStyle(block, false).copy(
+                            color = style.accent,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        modifier = Modifier.width(style.markerWidth(block)),
+                    )
+                } else {
+                    Spacer(Modifier.width(style.markerWidth(block)))
+                }
+                androidx.compose.material3.Text(
+                    text = text,
+                    style = style.textStyle(block, continuation),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        else -> {
+            val text = rememberSliceText(block, slice, continuation, style)
+            // 一级标题下画一条淡线，长文里的篇章分界更清楚；
+            // 画在块下方的间距里，不参与布局，分页结果不变
+            val headingRule = block.kind == BlockKind.HEADING && block.level == 1 && !continuation
+            androidx.compose.material3.Text(
+                text = text,
+                style = style.textStyle(block, continuation),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = style.insetLeft(block), end = style.insetRight(block))
+                    .then(
+                        if (headingRule) Modifier.drawBehind {
+                            val y = size.height + 4.dp.toPx()
+                            drawLine(
+                                color = style.border.copy(alpha = 0.55f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        } else Modifier
+                    ),
+            )
+        }
+    }
+}
+
+/** 切片文本在组合内缓存：滚动/翻页重组时同一片段不再反复 subSequence + 主题化。 */
+@Composable
+private fun rememberSliceText(
+    block: Block,
+    slice: Slice,
+    continuation: Boolean,
+    style: ReaderStyle,
+): androidx.compose.ui.text.AnnotatedString = remember(block, slice, continuation, style) {
+    sliceText(block, slice, continuation, style)
+}
+
+private fun sliceText(
+    block: Block,
+    slice: Slice,
+    continuation: Boolean,
+    style: ReaderStyle,
+): androidx.compose.ui.text.AnnotatedString {
+    val full = style.display(block, continuation)
+    if (slice.end <= slice.start) return full
+    if (slice.start == 0 && slice.end >= full.length) return full
+    // 防御：区间一旦越过当前块文本边界（只可能发生在章节切换的残留帧），
+    // 安全收敛而不是抛异常——coerceIn 在最小值大于最大值时会直接崩溃
+    if (slice.start >= full.length) return full
+    val end = slice.end.coerceIn(slice.start, full.length)
+    return full.subSequence(slice.start, end)
+}
+
+@Composable
+private fun TableBlockView(block: Block, style: ReaderStyle, density: Density, pageHeightPx: Int) {
+    val rowHeight = 34.dp
+    val cellSize = (style.settings.fontSize * 0.82f).sp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(style.surface)
+            .heightIn(max = with(density) { (pageHeightPx * 0.92f).toDp() })
+            .verticalScroll(rememberScrollState()),
+    ) {
+        block.rows.forEachIndexed { rowIndex, row ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(rowHeight)
+                    .background(
+                        if (rowIndex == 0) style.border.copy(alpha = 0.35f) else Color.Transparent
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                row.forEachIndexed { cellIndex, cell ->
+                    androidx.compose.material3.Text(
+                        text = cell,
+                        fontSize = cellSize,
+                        color = style.ink,
+                        fontWeight = if (rowIndex == 0) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 10.dp),
+                    )
+                    if (cellIndex < row.lastIndex) {
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .height(rowHeight)
+                                .background(style.border.copy(alpha = 0.5f))
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * EPUB 图片按需解码。按「路径 + 目标宽度分档」缓存：横竖屏切换或边距变化后
+ * 不会复用另一尺寸的位图；再以字节预算淘汰，避免固定张数在大图下撑爆内存。
+ */
+class EpubImageCache(private val read: (String) -> ByteArray?) {
+    private data class Key(val path: String, val widthBucket: Int)
+
+    private val cache = LinkedHashMap<Key, Bitmap>(8, 0.75f, true)
+    private var bytes = 0L
+    private val maxBytes = 16L * 1024 * 1024
+
+    fun get(path: String, maxWidth: Int): Bitmap? {
+        if (path.isEmpty()) return null
+        // 64px 分档：1px 级的宽度抖动不会让同一张图反复解码
+        val key = Key(path, maxWidth / 64)
+        synchronized(cache) { cache[key]?.let { return it } }
+        // 读取源 zip 也可能因个别条目损坏抛异常，必须兜底，否则会击穿渲染协程
+        val raw = runCatching { read(path) }.getOrNull() ?: return null
+        val bitmap = runCatching { decodeScaled(raw, maxWidth) }.getOrNull() ?: return null
+        synchronized(cache) {
+            cache[key] = bitmap
+            bytes += bitmap.allocationByteCount
+            while (bytes > maxBytes && cache.size > 1) {
+                val eldest = cache.entries.iterator().next()
+                val size = eldest.value.allocationByteCount
+                cache.remove(eldest.key)
+                bytes -= size
+            }
+        }
+        return bitmap
+    }
+
+    private fun decodeScaled(bytes: ByteArray, maxWidth: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val w = bounds.outWidth
+        if (maxWidth > 0 && w > 0) {
+            while (w / sample > maxWidth * 1.4f) sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+}
