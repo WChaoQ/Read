@@ -28,7 +28,8 @@ class FontStore(private val context: Context) {
             ?.map { it.name }
             ?: emptyList()
 
-    fun fileOf(name: String): File = File(fontsDir, name)
+    /** 文件名来自 DataStore，始终压缩为单个路径段，禁止越出私有 fonts 目录。 */
+    fun fileOf(name: String): File = File(fontsDir, File(name).name)
 
     /** 导入字体，返回文件名；不支持或读取失败返回 null。 */
     suspend fun import(uri: Uri): String? = withContext(Dispatchers.IO) {
