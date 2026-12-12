@@ -64,22 +64,30 @@ class LibraryViewModel(
 
     fun import(uris: List<Uri>, onFirstImported: (String) -> Unit = {}) {
         if (uris.isEmpty()) return
+        if (importing) return
         viewModelScope.launch {
             importing = true
-            val result = repo.import(uris)
-            importing = false
-            message = buildString {
-                if (result.added > 0) append("已导入 ${result.added} 本")
-                if (result.duplicated > 0) {
-                    if (isNotEmpty()) append("，")
-                    append("${result.duplicated} 本已在书库")
-                }
-                if (result.failed > 0) {
-                    if (isNotEmpty()) append("，")
-                    append("已跳过 ${result.failed} 个不支持的文件")
-                }
-            }.ifEmpty { "没有可导入的文件" }
-            result.firstId?.let(onFirstImported)
+            try {
+                val result = repo.import(uris)
+                message = buildString {
+                    if (result.added > 0) append("已导入 ${result.added} 本")
+                    if (result.duplicated > 0) {
+                        if (isNotEmpty()) append("，")
+                        append("${result.duplicated} 本已在书库")
+                    }
+                    if (result.failed > 0) {
+                        if (isNotEmpty()) append("，")
+                        append("已跳过 ${result.failed} 个文件")
+                    }
+                }.ifEmpty { "没有可导入的文件" }
+                result.firstId?.let(onFirstImported)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                message = error.message?.takeIf { it.isNotBlank() } ?: "导入失败，请检查文件权限后重试"
+            } finally {
+                importing = false
+            }
         }
     }
 
