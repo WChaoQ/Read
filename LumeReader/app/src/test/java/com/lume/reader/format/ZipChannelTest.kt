@@ -1,0 +1,132 @@
+package com.lume.reader.format
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+class ZipChannelTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun buildZip(entries: Map<String, ByteArray>, stored: Set<String> = emptySet()): File {
+        val file = File(tmp.root, "test.zip")
+        ZipOutputStream(FileOutputStream(file)).use { out ->
+            for ((name, data) in entries) {
+                val entry = ZipEntry(name).apply {
+                    if (name in stored) {
+                        method = ZipEntry.STORED
+                        size = data.size.toLong()
+                        crc = java.util.zip.CRC32().apply { update(data) }.value
+                    }
+                }
+                out.putNextEntry(entry)
+                out.write(data)
+                out.closeEntry()
+            }
+        }
+        return file
+    }
+
+    @Test
+    fun `reads every entry identically to ZipFile`() {
+        val entries = linkedMapOf(
+            "mimetype" to "application/epub+zip".toByteArray(),
+            "OEBPS/content.opf" to "<?xml version='1.0'?><package/>".toByteArray(),
+            "OEBPS/text/ch1.xhtml" to ("<html><body>" + "第一章 内容".repeat(500) + "</body></html>").toByteArray(),
+            "OEBPS/images/pic.png" to ByteArray(300_000) { (it % 251).toByte() },
+            "OEBPS/中文 目录.xhtml" to "中文文件名内容".toByteArray(),
+        )
+        for (i in 0 until 40) entries["OEBPS/text/ch$i.xhtml"] = ("chapter $i ".repeat((i + 1) * 10)).toByteArray()
+        val file = buildZip(entries, stored = setOf("mimetype"))
+
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            ZipFile(file).use { zf ->
+                var checked = 0
+                for (e in zf.entries()) {
+                    val expected = zf.getInputStream(e).readBytes()
+                    assertArrayEquals("entry ${e.name}", expected, zc.read(e.name))
+                    checked++
+                }
+                assertTrue(checked >= entries.size)
+            }
+        }
+    }
+
+    @Test
+    fun `missing entry returns null`() {
+        val file = buildZip(linkedMapOf("a.txt" to "hello".toByteArray()))
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            assertEquals("hello", zc.read("a.txt")!!.decodeToString())
+            assertNull(zc.read("nope.txt"))
+        }
+    }
+
+    @Test
+    fun `invalid zip throws`() {
+        val file = File(tmp.root, "bad.zip")
+        file.writeBytes(ByteArray(4096) { (it % 7).toByte() })
+        try {
+            ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ))
+            error("should throw")
+        } catch (e: Exception) {
+            assertTrue(e is IllegalArgumentException)
+        }
+    }
+
+    @Test
+    fun `large deflated entry round-trips without extra copy`() {
+        // 构造一个解压后确定大小的大条目，命中 inflate 的 written==out.size 分支：
+        // 该分支直接返回预分配数组，不再 copyOf 复制一份等大内存。
+        val payload = ByteArray(512 * 1024) { (it % 251).toByte() }
+        val file = buildZip(linkedMapOf("OEBPS/big.xhtml" to payload))
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            assertArrayEquals(payload, zc.read("OEBPS/big.xhtml"))
+            // 重复读取结果一致（缓存与解压路径都稳定）
+            assertArrayEquals(payload, zc.read("OEBPS/big.xhtml"))
+        }
+    }
+
+    @Test
+    fun `stored entry of arbitrary size is exact`() {
+        val payload = ByteArray(131_073) { (it % 97).toByte() }
+        val file = buildZip(linkedMapOf("raw.bin" to payload), stored = setOf("raw.bin"))
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            assertArrayEquals(payload, zc.read("raw.bin"))
+        }
+    }
+
+    @Test
+    fun `readPrefix returns only leading bytes of a large deflated entry`() {
+        val payload = ByteArray(400_000) { (it % 251).toByte() }
+        val file = buildZip(linkedMapOf("OEBPS/ch1.xhtml" to payload))
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            val head = zc.readPrefix("OEBPS/ch1.xhtml", 1024)!!
+            assertEquals(1024, head.size)
+            assertArrayEquals(payload.copyOf(1024), head)
+            // 前缀读取不污染后续全量读取
+            assertArrayEquals(payload, zc.read("OEBPS/ch1.xhtml"))
+        }
+    }
+
+    @Test
+    fun `readPrefix handles stored entries short entries and misses`() {
+        val payload = "hello world".toByteArray()
+        val file = buildZip(linkedMapOf("raw.bin" to payload), stored = setOf("raw.bin"))
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            assertArrayEquals("hello".toByteArray(), zc.readPrefix("raw.bin", 5))
+            assertArrayEquals(payload, zc.readPrefix("raw.bin", 9999))
+            assertEquals(0, zc.readPrefix("raw.bin", 0)!!.size)
+            assertNull(zc.readPrefix("missing", 10))
+        }
+    }
+}

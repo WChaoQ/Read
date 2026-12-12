@@ -1,0 +1,3 @@
+-keep class org.commonmark.** { *; }
+-keep class io.coil_kt.** { *; }
+-dontwarn org.commonmark.**

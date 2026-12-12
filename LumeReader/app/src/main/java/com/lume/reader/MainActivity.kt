@@ -1,0 +1,128 @@
+package com.lume.reader
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lume.reader.ui.LibraryScreen
+import com.lume.reader.ui.ReaderScreen
+import com.lume.reader.ui.theme.LumeTheme
+import com.lume.reader.vm.LibraryViewModel
+import com.lume.reader.vm.ReaderViewModel
+
+class MainActivity : ComponentActivity() {
+
+    private var incoming by mutableStateOf<List<Uri>>(emptyList())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        incoming = extract(intent)
+
+        setContent {
+            val container = (application as LumeApp).container
+            val libraryVm: LibraryViewModel = viewModel(factory = LumeViewModelFactory(container))
+            val settings by libraryVm.settings.collectAsStateWithLifecycle()
+
+            LumeTheme(
+                themeMode = settings.themeMode,
+                dynamic = settings.dynamicColor,
+                seedIndex = settings.seed,
+            ) {
+                LumeRoot(
+                    container = container,
+                    libraryVm = libraryVm,
+                    incoming = incoming,
+                    onIncomingConsumed = { incoming = emptyList() },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val uris = extract(intent)
+        if (uris.isNotEmpty()) incoming = uris
+    }
+
+    private fun extract(intent: Intent?): List<Uri> {
+        intent ?: return emptyList()
+        return when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(
+                @Suppress("DEPRECATION")
+                (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+            )
+            else -> emptyList()
+        }
+    }
+}
+
+@Composable
+private fun LumeRoot(
+    container: AppContainer,
+    libraryVm: LibraryViewModel,
+    incoming: List<Uri>,
+    onIncomingConsumed: () -> Unit,
+) {
+    var openBookId by rememberSaveable { mutableStateOf<String?>(null) }
+    val books by libraryVm.books.collectAsStateWithLifecycle()
+    val settings by libraryVm.settings.collectAsStateWithLifecycle()
+
+    LaunchedEffect(incoming) {
+        if (incoming.isNotEmpty()) {
+            libraryVm.import(incoming) { id -> openBookId = id }
+            onIncomingConsumed()
+        }
+    }
+
+    val currentId = openBookId
+    if (currentId == null) {
+        LibraryScreen(
+            books = books,
+            settings = settings,
+            importing = libraryVm.importing,
+            filter = libraryVm.filter,
+            query = libraryVm.query,
+            message = libraryVm.message,
+            onClearMessage = libraryVm::clearMessage,
+            onFilterChange = libraryVm::applyFilter,
+            onQueryChange = libraryVm::applyQuery,
+            onImportUris = { libraryVm.import(it) },
+            onOpen = { openBookId = it.id },
+            onDelete = libraryVm::delete,
+            onSetLibraryView = libraryVm::setLibraryView,
+            onThemeMode = libraryVm::setThemeMode,
+            onDynamicColor = libraryVm::setDynamicColor,
+            onSeed = libraryVm::setSeed,
+        )
+    } else {
+        val readerVm: ReaderViewModel = viewModel(
+            key = "reader-$currentId",
+            factory = LumeViewModelFactory(container, currentId),
+        )
+        BackHandler {
+            readerVm.persistNow()
+            openBookId = null
+        }
+        ReaderScreen(
+            vm = readerVm,
+            onBack = {
+                readerVm.persistNow()
+                openBookId = null
+            },
+        )
+    }
+}
