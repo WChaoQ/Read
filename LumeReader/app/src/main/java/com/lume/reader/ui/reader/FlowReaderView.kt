@@ -869,20 +869,26 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
 
     fun get(path: String, maxWidth: Int): Bitmap? {
         if (path.isEmpty()) return null
-        // 64px 分档：1px 级的宽度抖动不会让同一张图反复解码
-        val key = Key(path, maxWidth / 64)
+        // 64px 分档：1px 级的宽度抖动不会让同一张图反复解码。
+        // 以 64px 为最小档，避免小图/极窄布局都落到同一个 0 桶。
+        val safeWidth = maxWidth.coerceAtLeast(64)
+        val key = Key(path, (safeWidth + 63) / 64)
         synchronized(cache) { cache[key]?.let { return it } }
-        // 读取源 zip 也可能因个别条目损坏抛异常，必须兜底，否则会击穿渲染协程
+        // 读取源 zip 也可能因个别条目损坏抛异常，必须兜底，否则会击穿渲染协程。
         val raw = runCatching { read(path) }.getOrNull() ?: return null
-        val bitmap = runCatching { decodeScaled(raw, maxWidth) }.getOrNull() ?: return null
+        val bitmap = runCatching { decodeScaled(raw, safeWidth) }.getOrNull() ?: return null
         synchronized(cache) {
+            // 多个页面可能同时请求同一图片；只保留先入缓存的实例，防止重复计入预算。
+            cache[key]?.let { cached ->
+                bitmap.recycle()
+                return cached
+            }
             cache[key] = bitmap
             bytes += bitmap.allocationByteCount
             while (bytes > maxBytes && cache.size > 1) {
                 val eldest = cache.entries.iterator().next()
-                val size = eldest.value.allocationByteCount
+                bytes -= eldest.value.allocationByteCount
                 cache.remove(eldest.key)
-                bytes -= size
             }
         }
         return bitmap
@@ -893,12 +899,14 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         val w = bounds.outWidth
-        if (maxWidth > 0 && w > 0) {
-            while (w / sample > maxWidth * 1.4f) sample *= 2
+        if (w <= 0 || bounds.outHeight <= 0) return null
+        if (maxWidth > 0) {
+            while (w / sample > maxWidth * 1.4f && sample < 128) sample *= 2
         }
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.RGB_565
+            // EPUB 图片可能包含透明通道；RGB_565 会把透明 PNG 错误地压成不透明底色。
+            inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
