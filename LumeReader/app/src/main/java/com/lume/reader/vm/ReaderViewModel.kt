@@ -119,7 +119,12 @@ class ReaderViewModel(
     }
 
     fun selectFont(name: String?) {
-        viewModelScope.launch { settingsRepo.setCustomFont(name) }
+        viewModelScope.launch {
+            // 字体文件解析可能明显慢于一次 Compose 帧；先在 IO 线程预热缓存，
+            // 再更新设置，避免首次切换自定义字体时卡住阅读界面。
+            if (name != null) withContext(Dispatchers.IO) { fonts.typeface(name) }
+            settingsRepo.setCustomFont(name)
+        }
     }
 
     var state by mutableStateOf(ReaderState())
