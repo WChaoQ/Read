@@ -1,12 +1,12 @@
 package com.lume.reader.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -14,12 +14,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 主题种子色（书库主色，阅读页配色独立） */
 val SeedColors = listOf(
-    "靛蓝" to Color(0xFF5A57D9),
-    "松绿" to Color(0xFF1D7A6B),
-    "陶土" to Color(0xFFB0563A),
-    "玫瑰" to Color(0xFFB23A63),
+    "苔绿" to Color(0xFF426B55),
+    "海蓝" to Color(0xFF426987),
+    "陶土" to Color(0xFF9A5B43),
+    "莓果" to Color(0xFF87566A),
 )
 
 fun mix(a: Color, b: Color, t: Float): Color = Color(
@@ -29,73 +28,73 @@ fun mix(a: Color, b: Color, t: Float): Color = Color(
     alpha = a.alpha + (b.alpha - a.alpha) * t,
 )
 
-private val Neutral = Color(0xFF7A757F)
-private val Paper = Color(0xFFFFFBFE)
+private val LightBackground = Color(0xFFF6F7F3)
+private val LightSurface = Color(0xFFFCFCF9)
+private val DarkBackground = Color(0xFF111713)
+private val DarkSurface = Color(0xFF171F1A)
 
-fun schemeFor(seed: Color, dark: Boolean): ColorScheme {
-    return if (dark) {
-        darkColorScheme(
-            primary = mix(seed, Color.White, 0.62f),
-            onPrimary = mix(seed, Color.Black, 0.72f),
-            primaryContainer = mix(seed, Color.Black, 0.52f),
-            onPrimaryContainer = mix(seed, Color.White, 0.90f),
-            secondary = mix(seed, Color(0xFFCCC2DC), 0.70f),
-            onSecondary = Color(0xFF1C1B1F),
-            secondaryContainer = mix(seed, Color(0xFF2B2930), 0.62f),
-            onSecondaryContainer = mix(seed, Color.White, 0.84f),
-            tertiary = mix(seed, Color(0xFFEFB8C8), 0.72f),
-            onTertiary = Color(0xFF1C1B1F),
-            tertiaryContainer = mix(seed, Color(0xFF3B2A30), 0.70f),
-            onTertiaryContainer = mix(seed, Color.White, 0.88f),
-            background = mix(seed, Color(0xFF111318), 0.965f),
-            onBackground = mix(seed, Color(0xFFE3E2E8), 0.94f),
-            surface = mix(seed, Color(0xFF111318), 0.965f),
-            onSurface = mix(seed, Color(0xFFE3E2E8), 0.94f),
-            surfaceVariant = mix(seed, Color(0xFF23252C), 0.93f),
-            onSurfaceVariant = mix(seed, Color(0xFFC8C5D0), 0.88f),
-            surfaceContainer = mix(seed, Color(0xFF181A20), 0.95f),
-            surfaceContainerHigh = mix(seed, Color(0xFF22252C), 0.93f),
-            outline = mix(seed, Color(0xFF8E8A96), 0.80f),
-            outlineVariant = mix(seed, Color(0xFF3A3C45), 0.90f),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-        )
-    } else {
-        lightColorScheme(
-            primary = seed,
-            onPrimary = Color.White,
-            primaryContainer = mix(seed, Color.White, 0.87f),
-            onPrimaryContainer = mix(seed, Color.Black, 0.52f),
-            secondary = mix(seed, Neutral, 0.66f),
-            onSecondary = Color.White,
-            secondaryContainer = mix(seed, Color(0xFFF3EDF7), 0.84f),
-            onSecondaryContainer = mix(seed, Color.Black, 0.45f),
-            tertiary = mix(seed, Color(0xFF9A4E68), 0.64f),
-            onTertiary = Color.White,
-            tertiaryContainer = mix(seed, Color(0xFFFBE7EE), 0.84f),
-            onTertiaryContainer = mix(seed, Color.Black, 0.42f),
-            background = mix(seed, Paper, 0.975f),
-            onBackground = mix(seed, Color(0xFF1B1B1F), 0.95f),
-            surface = mix(seed, Paper, 0.975f),
-            onSurface = mix(seed, Color(0xFF1B1B1F), 0.95f),
-            surfaceVariant = mix(seed, Color(0xFFEFEAF2), 0.93f),
-            onSurfaceVariant = mix(seed, Color(0xFF48454E), 0.90f),
-            surfaceContainer = mix(seed, Color(0xFFF7F2FA), 0.95f),
-            surfaceContainerHigh = mix(seed, Color(0xFFF2ECF5), 0.93f),
-            outline = mix(seed, Neutral, 0.90f),
-            outlineVariant = mix(seed, Color(0xFFCAC4CF), 0.93f),
-            error = Color(0xFFB3261E),
-            onError = Color.White,
-        )
-    }
+fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
+    darkColorScheme(
+        primary = mix(seed, Color.White, 0.48f),
+        onPrimary = Color(0xFF102017),
+        primaryContainer = mix(seed, Color.Black, 0.55f),
+        onPrimaryContainer = Color(0xFFD8EBDD),
+        secondary = Color(0xFFB9C9BC),
+        onSecondary = Color(0xFF26352B),
+        secondaryContainer = Color(0xFF33463A),
+        onSecondaryContainer = Color(0xFFD5E5D8),
+        tertiary = Color(0xFFD7B9A4),
+        onTertiary = Color(0xFF3C2B20),
+        tertiaryContainer = Color(0xFF594333),
+        onTertiaryContainer = Color(0xFFF4DFD0),
+        background = DarkBackground,
+        onBackground = Color(0xFFE5EAE4),
+        surface = DarkSurface,
+        onSurface = Color(0xFFE5EAE4),
+        surfaceVariant = Color(0xFF27312A),
+        onSurfaceVariant = Color(0xFFBEC9C0),
+        surfaceContainer = Color(0xFF1C261F),
+        surfaceContainerHigh = Color(0xFF253128),
+        outline = Color(0xFF89988D),
+        outlineVariant = Color(0xFF39463D),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF690005),
+    )
+} else {
+    lightColorScheme(
+        primary = seed,
+        onPrimary = Color.White,
+        primaryContainer = mix(seed, Color.White, 0.88f),
+        onPrimaryContainer = Color(0xFF203A2B),
+        secondary = Color(0xFF59665C),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFE0E8DE),
+        onSecondaryContainer = Color(0xFF27352B),
+        tertiary = Color(0xFF805B45),
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFF2E2D6),
+        onTertiaryContainer = Color(0xFF39291F),
+        background = LightBackground,
+        onBackground = Color(0xFF202720),
+        surface = LightSurface,
+        onSurface = Color(0xFF202720),
+        surfaceVariant = Color(0xFFE9EDE6),
+        onSurfaceVariant = Color(0xFF58635A),
+        surfaceContainer = Color(0xFFF0F2EC),
+        surfaceContainerHigh = Color(0xFFE8ECE4),
+        outline = Color(0xFF778278),
+        outlineVariant = Color(0xFFD6DDD4),
+        error = Color(0xFFBA1A1A),
+        onError = Color.White,
+    )
 }
 
 val LumeShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(9.dp),
+    medium = RoundedCornerShape(13.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 val LumeTypography = Typography(
@@ -104,43 +103,30 @@ val LumeTypography = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 34.sp,
         lineHeight = 40.sp,
-        letterSpacing = (-0.6).sp,
+        letterSpacing = (-0.7).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.3).sp,
+        fontSize = 27.sp,
+        lineHeight = 33.sp,
+        letterSpacing = (-0.35).sp,
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 23.sp,
+        lineHeight = 29.sp,
     ),
-    titleLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 24.sp,
-    ),
-    titleMedium = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
-    ),
-    titleSmall = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-    ),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.2.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.15.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.5.sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 25.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.1.sp),
+    titleSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 25.sp, letterSpacing = 0.1.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.1.sp),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.15.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 19.sp),
+    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.3.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.45.sp),
 )
 
 @Composable

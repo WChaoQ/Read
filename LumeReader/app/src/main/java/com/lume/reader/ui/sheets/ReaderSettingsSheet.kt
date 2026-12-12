@@ -327,16 +327,19 @@ fun ReaderSettingsSheet(
                 // ---------------------------------------------------------- 背景
                 SectionLabel(Icons.Rounded.Palette, "背景")
                 SettingsCard {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    val papers = listOf(
+                        Triple("跟随", 0, null),
+                        Triple("纸白", 1, Paper.Light),
+                        Triple("米黄", 2, Paper.Sepia),
+                        Triple("茶绿", 3, Paper.GreenTea),
+                        Triple("夜间", 4, Paper.Dark),
+                        Triple("纯黑", 5, Paper.PureBlack),
+                    )
+                    LazyRow(
+                        Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        listOf(
-                            "跟随" to null,
-                            "纸白" to Paper.Light,
-                            "米黄" to Paper.Sepia,
-                            "夜间" to Paper.Dark,
-                        ).forEachIndexed { index, (label, colors) ->
+                        items(papers, key = { it.second }) { (label, index, colors) ->
                             PaperSwatch(
                                 label = label,
                                 colors = colors,
