@@ -129,4 +129,44 @@ class ZipChannelTest {
             assertNull(zc.readPrefix("missing", 10))
         }
     }
+
+    @Test
+    fun `rejects oversized central directory before allocating it`() {
+        val file = buildZip(linkedMapOf("a.txt" to "small".toByteArray()))
+        val bytes = file.readBytes()
+        val eocd = bytes.size - 22
+        // EOCD central-directory size = 16 MiB + 1.
+        bytes[eocd + 12] = 0x01
+        bytes[eocd + 13] = 0x00
+        bytes[eocd + 14] = 0x00
+        bytes[eocd + 15] = 0x01
+        file.writeBytes(bytes)
+
+        try {
+            ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ))
+            error("oversized central directory must be rejected")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message.orEmpty().contains("过大"))
+        }
+    }
+
+    @Test
+    fun `rejects entries whose declared size exceeds the memory budget`() {
+        val file = buildZip(linkedMapOf("large.bin" to "small".toByteArray()))
+        val bytes = file.readBytes()
+        val eocd = bytes.size - 22
+        val cdOffset = (bytes[eocd + 16].toInt() and 0xFF) or
+            ((bytes[eocd + 17].toInt() and 0xFF) shl 8) or
+            ((bytes[eocd + 18].toInt() and 0xFF) shl 16) or
+            ((bytes[eocd + 19].toInt() and 0xFF) shl 24)
+        // Central directory uncompressed-size field = 192 MiB + 1.
+        val declared = 192 * 1024 * 1024 + 1
+        for (i in 0 until 4) bytes[cdOffset + 24 + i] = (declared ushr (8 * i)).toByte()
+        file.writeBytes(bytes)
+
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            assertNull(zc.read("large.bin"))
+        }
+    }
+
 }
