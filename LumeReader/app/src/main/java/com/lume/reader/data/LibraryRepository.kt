@@ -51,7 +51,16 @@ class LibraryRepository(private val context: Context) {
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
 
-    fun coverOf(book: Book): java.io.File? = book.coverFile?.let { java.io.File(it).takeIf { f -> f.exists() && f.length() > 0 } }
+    /**
+     * 封面只允许从应用自己的 covers 目录读取。书库元数据来自本地持久化存储，
+     * 因此不能把其中的任意路径直接交给 Image：既避免损坏路径，也避免路径穿越。
+     */
+    fun coverOf(book: Book): java.io.File? {
+        val path = book.coverFile ?: return null
+        val root = runCatching { coversDir.canonicalFile }.getOrNull() ?: return null
+        val file = runCatching { java.io.File(path).canonicalFile }.getOrNull() ?: return null
+        return file.takeIf { it.parentFile == root && it.isFile && it.length() > 0L }
+    }
 
     /** 导入结果：成功数量 + 失败/重复的数量。 */
     data class ImportResult(
@@ -104,9 +113,12 @@ class LibraryRepository(private val context: Context) {
             openPfd(uri)?.use { it.statSize } ?: 0L
         }
 
-        val sameName = existing.firstOrNull { it.fileName == displayName && it.sizeBytes == size }
-            ?: created.firstOrNull { it.fileName == displayName && it.sizeBytes == size }
-        if (sameName != null) return false
+        // 只按 SAF Uri 判重。文件名与大小并不能唯一标识文件：
+        // 两本不同的书完全可能同名同字节数，不能因此误报为重复。
+        val sourceUri = uri.toString()
+        if (existing.any { it.contentUri == sourceUri } || created.any { it.contentUri == sourceUri }) {
+            return false
+        }
 
         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
         val info = BookProbe.probe(
@@ -131,7 +143,7 @@ class LibraryRepository(private val context: Context) {
             coverFile = coverFile?.absolutePath,
             accentIndex = displayName.hashCode().mod(6),
             progress = 0f,
-            contentUri = uri.toString(),
+            contentUri = sourceUri,
         )
         return true
     }
@@ -322,7 +334,7 @@ class LibraryRepository(private val context: Context) {
 
     /** 只把书移出书库并清理封面缓存，源文件保持原样。 */
     suspend fun delete(book: Book) = withContext(Dispatchers.IO) {
-        runCatching { book.coverFile?.let { java.io.File(it).delete() } }
+        runCatching { coverOf(book)?.delete() }
         mutate { list -> list.removeAll { it.id == book.id } }
     }
 
