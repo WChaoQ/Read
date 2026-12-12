@@ -23,6 +23,14 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
 
     private val entries = LinkedHashMap<String, Entry>()
 
+    private companion object {
+        // EPUB 是不可信输入。限制目录与单条目分配，避免畸形 ZIP / 压缩炸弹耗尽应用内存。
+        const val MAX_CENTRAL_DIRECTORY_BYTES = 16 * 1024 * 1024
+        const val MAX_ENTRIES = 100_000
+        const val MAX_COMPRESSED_ENTRY_BYTES = 128L * 1024 * 1024
+        const val MAX_UNCOMPRESSED_ENTRY_BYTES = 192L * 1024 * 1024
+    }
+
     val names: Set<String> get() = entries.keys
 
     init {
@@ -53,8 +61,15 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         if (eocd < 0) throw IllegalArgumentException("不是有效的 ZIP / EPUB 文件")
 
         val count = u16(buf, eocd + 10)
-        val cdSize = u32(buf, eocd + 12).toInt()
-        val cdOffset = u32(buf, eocd + 16).toLong()
+        val cdSizeLong = u32(buf, eocd + 12)
+        val cdOffset = u32(buf, eocd + 16)
+        if (count == 0xFFFF || count > MAX_ENTRIES ||
+            cdSizeLong > MAX_CENTRAL_DIRECTORY_BYTES ||
+            cdOffset + cdSizeLong > fileSize
+        ) {
+            throw IllegalArgumentException("EPUB 目录过大或使用了暂不支持的 ZIP64 格式")
+        }
+        val cdSize = cdSizeLong.toInt()
 
         val cd = ByteBuffer.allocate(cdSize)
         var got = 0
@@ -143,6 +158,9 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
 
     private fun readInternal(name: String): ByteArray? {
         val entry = entries[name] ?: return null
+        if (entry.compressedSize !in 0..MAX_COMPRESSED_ENTRY_BYTES ||
+            entry.size !in 0..MAX_UNCOMPRESSED_ENTRY_BYTES
+        ) return null
         val header = ByteArray(30)
         readFully(header, entry.headerOffset)
         if (u32(header, 0) != 0x04034B50L) return null
@@ -160,36 +178,33 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         }
     }
 
-    private fun inflate(data: ByteArray, expected: Long): ByteArray? = runCatching {
-        val inflater = Inflater(true)
-        try {
-            inflater.setInput(data)
-            val out = if (expected in 1..(192L * 1024 * 1024)) ByteArray(expected.toInt()) else null
-            if (out != null) {
+    private fun inflate(data: ByteArray, expected: Long): ByteArray? {
+        if (expected !in 0..MAX_UNCOMPRESSED_ENTRY_BYTES) return null
+        return runCatching {
+            val inflater = Inflater(true)
+            try {
+                inflater.setInput(data)
+                if (expected == 0L) return@runCatching ByteArray(0)
+                val out = ByteArray(expected.toInt())
                 var written = 0
+                var stalled = 0
                 while (!inflater.finished() && written < out.size) {
                     val n = inflater.inflate(out, written, out.size - written)
-                    if (n == 0 && (inflater.needsInput() || inflater.needsDictionary() || inflater.finished())) break
-                    written += n
+                    if (n > 0) {
+                        written += n
+                        stalled = 0
+                    } else if (inflater.needsInput() || inflater.needsDictionary() || inflater.finished() || ++stalled > 4) {
+                        break
+                    }
                 }
-                // 条目大小可信时解压结果几乎总是恰好填满 out：直接返回，
-                // 不再 copyOf 复制一份等大数组，避免大章节打开瞬间内存峰值翻倍。
-                return@runCatching if (written == out.size) out else out.copyOf(written)
+                // 按目录声明长度分配一次；不再创建 ByteArrayOutputStream 与第二份大数组。
+                if (written == out.size) out else out.copyOf(written)
+            } finally {
+                // Inflater 持有 native 缓冲区，异常路径也必须释放。
+                inflater.end()
             }
-            // 未知大小：流式解压
-            val outStream = java.io.ByteArrayOutputStream(64 * 1024)
-            val buffer = ByteArray(64 * 1024)
-            while (!inflater.finished()) {
-                val n = inflater.inflate(buffer)
-                if (n == 0 && (inflater.needsInput() || inflater.needsDictionary() || inflater.finished())) break
-                outStream.write(buffer, 0, n)
-            }
-            outStream.toByteArray()
-        } finally {
-            // Inflater 持有 native 缓冲区，异常路径也必须释放
-            inflater.end()
-        }
-    }.getOrNull()
+        }.getOrNull()
+    }
 
     private fun readFully(dst: ByteArray, position: Long, length: Int = dst.size) {
         var offset = 0
