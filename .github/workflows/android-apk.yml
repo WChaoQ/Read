@@ -1,6 +1,9 @@
 name: Android APK
 
 on:
+  push:
+    branches:
+      - release/first-complete-reader
   workflow_dispatch:
 
 permissions:
