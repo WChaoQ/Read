@@ -67,6 +67,9 @@ class PdfBook private constructor(
                         width = (width * scale).roundToInt().coerceAtLeast(64)
                         height = (width * ratio).roundToInt().coerceAtLeast(1)
                     }
+                    if (height > MAX_BITMAP_DIM || width.toLong() * height > MAX_BITMAP_PIXELS) {
+                        return@use null
+                    }
                     // 排队等锁期间可能已被取消：创建大位图前再确认一次，避免无谓分配
                     if (cancelled()) return@runCatching null
                     // PdfRenderer 只支持 ARGB_8888，其他配置会渲染成空白页
@@ -101,7 +104,7 @@ class PdfBook private constructor(
     companion object {
         /** 单页最多 8MP（ARGB_8888 约 32MB），并限制单边尺寸，保护低内存设备。 */
         private const val MAX_BITMAP_DIM = 8192
-        private const val MAX_BITMAP_PIXELS = 8_000_000L
+        private const val MAX_BITMAP_PIXELS = 6_000_000L
         private const val MAX_CACHED_PAGE_SIZES = 128
 
         fun open(pfd: ParcelFileDescriptor): PdfBook = try {
