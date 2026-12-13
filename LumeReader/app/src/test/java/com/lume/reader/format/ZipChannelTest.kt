@@ -55,6 +55,8 @@ class ZipChannelTest {
                 for (e in zf.entries()) {
                     val expected = zf.getInputStream(e).readBytes()
                     assertArrayEquals("entry ${e.name}", expected, zc.read(e.name))
+                    assertEquals(e.size, zc.entrySize(e.name))
+                    assertEquals(e.compressedSize, zc.entryCompressedSize(e.name))
                     checked++
                 }
                 assertTrue(checked >= entries.size)
@@ -85,8 +87,7 @@ class ZipChannelTest {
 
     @Test
     fun `large deflated entry round-trips without extra copy`() {
-        // 构造一个解压后确定大小的大条目，命中 inflate 的 written==out.size 分支：
-        // 该分支直接返回预分配数组，不再 copyOf 复制一份等大内存。
+        // 构造一个跨多个输入块的大条目，验证流式解压的完整性与重复读取稳定性。
         val payload = ByteArray(512 * 1024) { (it % 251).toByte() }
         val file = buildZip(linkedMapOf("OEBPS/big.xhtml" to payload))
         ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
