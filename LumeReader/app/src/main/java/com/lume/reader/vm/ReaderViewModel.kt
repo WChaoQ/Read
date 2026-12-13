@@ -200,16 +200,18 @@ class ReaderViewModel(
         // 唤醒一次的轮询：打开书籍时省下约 30 次无谓唤醒，且不丢失样式恢复。
         withTimeoutOrNull(600) { settingsReady.await() }
 
-        runCatching {
+        try {
             when (book.type) {
                 BookFormat.MD, BookFormat.TXT -> loadText(book)
                 BookFormat.EPUB -> loadEpub(book)
                 BookFormat.PDF -> loadPdf(book)
             }
-        }.onFailure { t ->
-            state = state.copy(loading = false, error = t.message ?: "打开失败")
+            repo.markOpened(book.id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            state = state.copy(loading = false, error = error.message?.takeIf { it.isNotBlank() } ?: "打开失败")
         }
-        repo.markOpened(book.id)
     }
 
     private suspend fun loadText(book: Book) {
@@ -378,19 +380,19 @@ class ReaderViewModel(
             } finally {
                 if (openingChapter == index) openingChapter = -1
             }
-            // 预取前后章：来回翻章时命中缓存，减少解压与解析等待
+            // 只预取下一章，并在用户停顿后才开始：减少翻回章节时的无用解压与 CPU 唤醒。
+            // EpubBook 自身仅保留 4 章 LRU，预取也不扩大缓存数量。
             prefetchJob = viewModelScope.launch(Dispatchers.IO) {
                 val bookRef = epub ?: return@launch
-                for (i in intArrayOf(target + 1, target - 1)) {
-                    if (i in bookRef.chapters.indices) {
-                        try {
-                            bookRef.chapterBlocks(i)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            // 预取失败不影响当前阅读；用户真正打开该章时会显示具体错误。
-                        }
-                    }
+                delay(350)
+                val next = target + 1
+                if (bookRef !== epub || next !in bookRef.chapters.indices) return@launch
+                try {
+                    bookRef.chapterBlocks(next)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // 预取失败不影响当前阅读；用户真正打开该章时会显示具体错误。
                 }
             }
         }
@@ -590,7 +592,7 @@ class ReaderViewModel(
         seekTo(JumpMath.numberToRatio(number, JumpMath.total(s), s.kind), animated = false)
     }
 
-    fun imageBytes(path: String): ByteArray? = runCatching { epub?.read(path) }.getOrNull()
+    fun imageBytes(path: String): ByteArray? = runCatching { epub?.readImage(path) }.getOrNull()
 
     private fun progressKey(s: ReaderState, chapterRatio: Float) = ProgressKey(
         s.progress, s.chapterIndex, chapterRatio, s.pageIndex, s.totalPages,
@@ -607,11 +609,19 @@ class ReaderViewModel(
             val snapshot = state
             val book = snapshot.book ?: return@launch
             // 防抖到点的这一刻才取最新采样值，避免把 700ms 内的中间位置写进去
-            lastPersistedKey = progressKey(snapshot, lastChapterRatio)
-            repo.updateProgress(
-                book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
-                lastAnchorBlock, lastAnchorOffset, lastScrollFraction,
-            )
+            val key = progressKey(snapshot, lastChapterRatio)
+            try {
+                repo.updateProgress(
+                    book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
+                    lastAnchorBlock, lastAnchorOffset, lastScrollFraction,
+                )
+                // 只有真正写入成功后才记为已落盘；DataStore 短暂失败时允许后续重试。
+                lastPersistedKey = key
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 阅读位置写入失败不应让阅读界面崩溃；下一次位置变化会重新尝试。
+            }
         }
     }
 
