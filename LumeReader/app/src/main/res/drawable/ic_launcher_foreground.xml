@@ -4,19 +4,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Open-book line mark: centered inside the adaptive-icon safe zone. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.22"
-        android:pathData="M54,20 m-26,0 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0" />
+        android:fillColor="#00000000"
+        android:strokeColor="#F4EBDD"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,40 C45,33 34,32 23,35 L23,73 C35,70 45,72 54,80 C63,72 73,70 85,73 L85,35 C74,32 63,33 54,40 Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,36 C39,33 47,34.5 54,39 L54,76 C47,71.5 39,70 30,73 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#F4EBDD"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M54,40 L54,80" />
     <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.78"
-        android:pathData="M78,36 C69,33 61,34.5 54,39 L54,76 C61,71.5 69,70 78,73 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#D7B47B"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M31,44 C39,42 46,44 51,48 M57,48 C62,44 69,42 77,44" />
     <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.55"
-        android:pathData="M44,45 L51,47 L51,54 L44,52 Z" />
+        android:fillColor="#D7B47B"
+        android:pathData="M54,17 L57,25 L65,28 L57,31 L54,39 L51,31 L43,28 L51,25 Z" />
 </vector>
