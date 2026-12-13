@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -180,8 +181,10 @@ fun LibraryScreen(
 
     // 继续阅读：只显示最近读过的一本
     val continueReading = remember(books) {
-        books.sortedByDescending { it.lastOpenedAt }
-            .firstOrNull { it.lastOpenedAt > 0 && it.progress in 0.0005f..0.999f }
+        // O(n) 单次扫描，避免为了找到最近一本书而复制并排序整个书库。
+        books.asSequence()
+            .filter { it.lastOpenedAt > 0 && it.progress in 0.0005f..0.999f }
+            .maxByOrNull { it.lastOpenedAt }
     }
 
     // 内容滚到顶栏之下时，顶栏由 surface 渐变为 surfaceContainer：
@@ -550,8 +553,14 @@ private fun SectionLabel(title: String, trailing: String? = null, icon: ImageVec
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        // 细线把标题与数量轻轻连接起来，形成书籍目录式的版面节奏。
+        Box(
+            Modifier.weight(1f).height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+        )
         if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
             Text(
                 trailing,
                 style = MaterialTheme.typography.labelMedium,
@@ -565,11 +574,12 @@ private fun SectionLabel(title: String, trailing: String? = null, icon: ImageVec
 private fun ContinueCard(book: Book, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -577,10 +587,15 @@ private fun ContinueCard(book: Book, onClick: () -> Unit) {
             BookCover(
                 book = book,
                 modifier = Modifier.width(66.dp).aspectRatio(BookCoverAspect),
-                corner = 12.dp,
+                corner = 10.dp,
                 titleSize = 9,
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier.width(1.dp).height(62.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
+            )
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
