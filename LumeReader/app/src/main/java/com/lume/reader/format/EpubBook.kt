@@ -27,8 +27,10 @@ class EpubBook private constructor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<Block>>?): Boolean = size > 4
     }
 
-    /** 图片真实高宽比缓存：同一张图只读一次文件头，避免翻页时反复解压。 */
-    private val imageRatioCache = HashMap<String, Float>()
+    /** 图片真实高宽比 LRU：防止包含数千张插图的 EPUB 让路径表无限增长。 */
+    private val imageRatioCache = object : LinkedHashMap<String, Float>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?): Boolean = size > 256
+    }
 
     private val fullPathRe = Regex("""full-path\s*=\s*"([^"]+)"""")
     private val titleTagRe = Regex("<title[^>]*>([\\s\\S]*?)</title>", RegexOption.IGNORE_CASE)
@@ -260,6 +262,17 @@ class EpubBook private constructor(
 
     fun read(path: String): ByteArray? = resolveName(path)?.let { zip.read(it) }
 
+    /**
+     * 图片比章节正文更容易造成瞬时内存峰值。先检查 ZIP 中声明的解压大小，
+     * 超过 32 MiB 的单张资源不进入位图解码链路，避免一次异常图片吃掉大量内存。
+     */
+    fun readImage(path: String): ByteArray? {
+        val name = resolveName(path) ?: return null
+        val size = zip.entrySize(name) ?: return null
+        if (size !in 1..MAX_IMAGE_ENTRY_BYTES) return null
+        return zip.read(name)
+    }
+
     /** 把 src 路径映射到 zip 里的实际条目名，兼容 URL 编码与大小写偏差。 */
     private fun resolveName(path: String): String? {
         val name = path.trimStart('/')
@@ -287,6 +300,8 @@ class EpubBook private constructor(
     }
 
     override fun close() {
+        synchronized(chapterCache) { chapterCache.clear() }
+        synchronized(imageRatioCache) { imageRatioCache.clear() }
         runCatching { zip.close() }
         runCatching { pfd?.close() }
     }
@@ -334,6 +349,8 @@ class EpubBook private constructor(
     private fun safeText(parser: XmlPullParser): String? = runCatching { parser.nextText() }.getOrNull()
 
     companion object {
+        private const val MAX_IMAGE_ENTRY_BYTES = 32L * 1024L * 1024L
+
         fun open(pfd: ParcelFileDescriptor): EpubBook {
             val channel = FileInputStream(pfd.fileDescriptor).channel
             val zip = ZipChannel(channel)
