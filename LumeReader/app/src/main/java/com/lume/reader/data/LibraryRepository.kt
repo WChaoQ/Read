@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lume.reader.format.BookProbe
 import com.lume.reader.format.TextRead
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,7 +79,14 @@ class LibraryRepository(private val context: Context) {
         val created = mutableListOf<Book>()
 
         for (uri in uris) {
-            val outcome = runCatching { importOne(uri, existing, created) }
+            // 大批量导入期间若界面退出或任务被取消，立即停止后续文件处理。
+            val outcome = try {
+                Result.success(importOne(uri, existing, created))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
             when {
                 outcome.isFailure -> failed++
                 outcome.getOrNull() == true -> added++
