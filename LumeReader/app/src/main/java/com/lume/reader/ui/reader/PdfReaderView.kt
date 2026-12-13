@@ -1,5 +1,7 @@
 package com.lume.reader.ui.reader
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,12 +74,27 @@ fun PdfReaderView(
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val density = LocalDensity.current
+        val context = LocalContext.current
+        val memoryClass = remember(context) {
+            context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        }
+        val isLowRam = memoryClass?.isLowRamDevice == true
+        // 缓存预算随设备内存等级变化；低内存设备只保留少量页，避免 PDF 阅读挤压其他应用。
+        val cacheBudget = remember(memoryClass) {
+            val availableClass = (memoryClass?.memoryClass ?: 128).toLong() * 1024L * 1024L
+            val budget = availableClass / 12L
+            if (isLowRam) 8L * 1024L * 1024L
+            else budget.coerceIn(12L * 1024L * 1024L, 24L * 1024L * 1024L)
+        }
         // 按屏幕实际宽度渲染（上限放宽，高分屏放大更少），保证清晰且不放大失真
         val pageWidthPx = with(density) { maxWidth.toPx().toInt() }.coerceIn(240, 2048)
         // 页位图按「内存预算」缓存，而不是固定页数：高分屏单页可达 20MB，
         // 固定页数在大小页混排时既容易撑爆内存，又容易把刚看的页误逐出。
         // 逐出时交给 GC，不强行 recycle（位图可能仍在上一帧的绘制队列里）。
-        val bitmapCache = remember(pdf, pageWidthPx) { PdfBitmapCache(maxBytes = 24L * 1024 * 1024) }
+        val bitmapCache = remember(pdf, pageWidthPx, cacheBudget) { PdfBitmapCache(maxBytes = cacheBudget) }
+        DisposableEffect(bitmapCache) {
+            onDispose { bitmapCache.clear() }
+        }
 
         // 页面按屏幕宽度等比缩放，项高度 = 屏宽 × 高宽比；比例乘上它即得像素偏移
         fun itemHeightPx(pageIndex: Int): Float {
@@ -285,12 +304,18 @@ private class PdfBitmapCache(private val maxBytes: Long) {
         if (old != null) bytes -= old.allocationByteCount
         map[index] = bitmap
         bytes += bitmap.allocationByteCount
-        // 至少保留当前刚放入的这一页；其余按最久未用逐出，直到回到预算内
+        // 至少保留当前刚放入的这一页；其余按最久未用逐出，直到回到预算内。
         while (bytes > maxBytes && map.size > 1) {
             val eldest = map.entries.iterator().next()
-            val size = eldest.value.allocationByteCount
+            bytes -= eldest.value.allocationByteCount
             map.remove(eldest.key)
-            bytes -= size
         }
+    }
+
+    /** 页面离开组合后清空强引用；不主动 recycle，避免与最后一帧绘制竞争。 */
+    @Synchronized
+    fun clear() {
+        map.clear()
+        bytes = 0L
     }
 }
