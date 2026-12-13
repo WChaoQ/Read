@@ -34,7 +34,7 @@ class PdfBook private constructor(
         }
 
     fun pageSize(index: Int): Pair<Int, Int> = synchronized(lock) {
-        if (released) return@synchronized 1 to 1
+        if (released) return@synchronized (1 to 1)
         sizes[index]?.let { return@synchronized it }
         runCatching {
             renderer.openPage(index).use { page ->
