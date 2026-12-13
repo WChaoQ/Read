@@ -31,7 +31,7 @@ data class ReaderSettings(
     /** 阅读方向：0 = 左右翻页，1 = 上下滚动 */
     val readMode: Int = 0,
     /** 阅读时保持屏幕常亮 */
-    val keepAwake: Boolean = true,
+    val keepAwake: Boolean = false,
     /** 应用主题：0 跟随系统，1 浅色，2 深色 */
     val themeMode: Int = 0,
     /** 动态取色（Android 12+） */
@@ -70,7 +70,7 @@ class SettingsRepository(private val context: Context) {
             margin = p[Keys.MARGIN] ?: 22,
             justify = p[Keys.JUSTIFY] ?: true,
             readMode = p[Keys.READ_MODE] ?: 0,
-            keepAwake = p[Keys.KEEP_AWAKE] ?: true,
+            keepAwake = p[Keys.KEEP_AWAKE] ?: false,
             themeMode = p[Keys.THEME_MODE] ?: 0,
             dynamicColor = p[Keys.DYNAMIC] ?: false,
             seed = p[Keys.SEED] ?: 0,
