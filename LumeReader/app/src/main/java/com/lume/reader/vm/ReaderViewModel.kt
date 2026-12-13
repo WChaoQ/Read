@@ -190,23 +190,29 @@ class ReaderViewModel(
     // ------------------------------------------------------------------ 加载
 
     private suspend fun load() {
-        val book = repo.snapshot().firstOrNull { it.id == bookId }
-        if (book == null) {
-            state = state.copy(loading = false, error = "书籍不存在或已被移除")
-            return
-        }
-        state = state.copy(book = book)
-        // 挂起等待设置的首个值已写入 settings（通常立即完成），取代每 20ms
-        // 唤醒一次的轮询：打开书籍时省下约 30 次无谓唤醒，且不丢失样式恢复。
-        withTimeoutOrNull(600) { settingsReady.await() }
-
         try {
+            val book = repo.snapshot().firstOrNull { it.id == bookId }
+            if (book == null) {
+                state = state.copy(loading = false, error = "书籍不存在或已被移除")
+                return
+            }
+            state = state.copy(book = book)
+            // 挂起等待设置的首个值已写入 settings，避免轮询唤醒。
+            withTimeoutOrNull(600) { settingsReady.await() }
+
             when (book.type) {
                 BookFormat.MD, BookFormat.TXT -> loadText(book)
                 BookFormat.EPUB -> loadEpub(book)
                 BookFormat.PDF -> loadPdf(book)
             }
-            repo.markOpened(book.id)
+            // 书籍已成功打开时，阅读历史写入失败不应覆盖正文并显示错误页。
+            try {
+                repo.markOpened(book.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 非关键元数据写入失败，后续进度保存仍会更新 lastOpenedAt。
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
