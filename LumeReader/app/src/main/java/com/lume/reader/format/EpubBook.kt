@@ -269,7 +269,8 @@ class EpubBook private constructor(
     fun readImage(path: String): ByteArray? {
         val name = resolveName(path) ?: return null
         val size = zip.entrySize(name) ?: return null
-        if (size !in 1..MAX_IMAGE_ENTRY_BYTES) return null
+        val compressed = zip.entryCompressedSize(name) ?: return null
+        if (size !in 1..MAX_IMAGE_ENTRY_BYTES || compressed !in 1..MAX_IMAGE_ENTRY_BYTES) return null
         return zip.read(name)
     }
 
