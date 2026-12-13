@@ -913,12 +913,15 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         val w = bounds.outWidth
         val h = bounds.outHeight
         if (w <= 0 || h <= 0) return null
-        while (sample < 512) {
+        while (sample < 4096) {
             val scaledW = (w.toLong() + sample - 1L) / sample
             val scaledH = (h.toLong() + sample - 1L) / sample
             if (scaledW <= maxWidth * 1.4f && scaledW * scaledH <= MAX_BITMAP_PIXELS) break
             sample *= 2
         }
+        val finalWidth = (w.toLong() + sample - 1L) / sample
+        val finalHeight = (h.toLong() + sample - 1L) / sample
+        if (finalWidth > maxWidth * 1.4f || finalWidth * finalHeight > MAX_BITMAP_PIXELS) return null
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             // EPUB 图片可能包含透明通道；RGB_565 会把透明 PNG 错误地压成不透明底色。
