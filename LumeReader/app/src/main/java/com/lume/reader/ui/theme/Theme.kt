@@ -15,10 +15,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 val SeedColors = listOf(
-    "苔绿" to Color(0xFF426B55),
-    "海蓝" to Color(0xFF426987),
-    "陶土" to Color(0xFF9A5B43),
-    "莓果" to Color(0xFF87566A),
+    "苔绿" to Color(0xFF456B58),
+    "海盐蓝" to Color(0xFF526F7C),
+    "暖陶" to Color(0xFF98624D),
+    "雾紫" to Color(0xFF77677F),
+    "橄榄" to Color(0xFF74734F),
 )
 
 fun mix(a: Color, b: Color, t: Float): Color = Color(
@@ -28,10 +29,10 @@ fun mix(a: Color, b: Color, t: Float): Color = Color(
     alpha = a.alpha + (b.alpha - a.alpha) * t,
 )
 
-private val LightBackground = Color(0xFFF6F7F3)
-private val LightSurface = Color(0xFFFCFCF9)
-private val DarkBackground = Color(0xFF111713)
-private val DarkSurface = Color(0xFF171F1A)
+private val LightBackground = Color(0xFFF4F5F0)
+private val LightSurface = Color(0xFFFBFCF8)
+private val DarkBackground = Color(0xFF101A16)
+private val DarkSurface = Color(0xFF17231C)
 
 fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
     darkColorScheme(
@@ -39,11 +40,11 @@ fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
         onPrimary = Color(0xFF102017),
         primaryContainer = mix(seed, Color.Black, 0.55f),
         onPrimaryContainer = Color(0xFFD8EBDD),
-        secondary = Color(0xFFB9C9BC),
+        secondary = Color(0xFFBBCBC0),
         onSecondary = Color(0xFF26352B),
-        secondaryContainer = Color(0xFF33463A),
+        secondaryContainer = Color(0xFF2D4337),
         onSecondaryContainer = Color(0xFFD5E5D8),
-        tertiary = Color(0xFFD7B9A4),
+        tertiary = Color(0xFFD9BBA0),
         onTertiary = Color(0xFF3C2B20),
         tertiaryContainer = Color(0xFF594333),
         onTertiaryContainer = Color(0xFFF4DFD0),
@@ -51,12 +52,12 @@ fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
         onBackground = Color(0xFFE5EAE4),
         surface = DarkSurface,
         onSurface = Color(0xFFE5EAE4),
-        surfaceVariant = Color(0xFF27312A),
+        surfaceVariant = Color(0xFF26352D),
         onSurfaceVariant = Color(0xFFBEC9C0),
         surfaceContainer = Color(0xFF1C261F),
         surfaceContainerHigh = Color(0xFF253128),
-        outline = Color(0xFF89988D),
-        outlineVariant = Color(0xFF39463D),
+        outline = Color(0xFF84958A),
+        outlineVariant = Color(0xFF35473C),
         error = Color(0xFFFFB4AB),
         onError = Color(0xFF690005),
     )
@@ -78,23 +79,23 @@ fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
         onBackground = Color(0xFF202720),
         surface = LightSurface,
         onSurface = Color(0xFF202720),
-        surfaceVariant = Color(0xFFE9EDE6),
+        surfaceVariant = Color(0xFFE8ECE5),
         onSurfaceVariant = Color(0xFF58635A),
         surfaceContainer = Color(0xFFF0F2EC),
         surfaceContainerHigh = Color(0xFFE8ECE4),
         outline = Color(0xFF778278),
-        outlineVariant = Color(0xFFD6DDD4),
+        outlineVariant = Color(0xFFD3DBD1),
         error = Color(0xFFBA1A1A),
         onError = Color.White,
     )
 }
 
 val LumeShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(9.dp),
-    medium = RoundedCornerShape(13.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(5.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(22.dp),
 )
 
 val LumeTypography = Typography(
