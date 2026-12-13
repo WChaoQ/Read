@@ -110,6 +110,9 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
         ReaderStyle(settings, paper, family)
     }
     val imageCache = remember(vm) { EpubImageCache { path -> vm.imageBytes(path) } }
+    DisposableEffect(imageCache) {
+        onDispose { imageCache.clear() }
+    }
 
     // 稳定的回调引用：翻页 / 滚动只更新进度时，TextReader 的入参全部不变，
     // 整段阅读器可以跳过重组，只让顶栏与进度条刷新——滚动更稳、也更省电。
