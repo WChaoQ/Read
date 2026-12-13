@@ -159,8 +159,8 @@ class ZipChannelTest {
             ((bytes[eocd + 17].toInt() and 0xFF) shl 8) or
             ((bytes[eocd + 18].toInt() and 0xFF) shl 16) or
             ((bytes[eocd + 19].toInt() and 0xFF) shl 24)
-        // Central directory uncompressed-size field = 192 MiB + 1.
-        val declared = 192 * 1024 * 1024 + 1
+        // Central directory uncompressed-size field = 96 MiB + 1.
+        val declared = 96 * 1024 * 1024 + 1
         for (i in 0 until 4) bytes[cdOffset + 24 + i] = (declared ushr (8 * i)).toByte()
         file.writeBytes(bytes)
 
