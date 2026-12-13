@@ -33,6 +33,9 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
 
     val names: Set<String> get() = entries.keys
 
+    /** 返回条目声明的解压大小，供图片等资源在分配内存前执行更严格的专用上限。 */
+    fun entrySize(name: String): Long? = entries[name]?.size
+
     init {
         parseCentralDirectory()
     }
