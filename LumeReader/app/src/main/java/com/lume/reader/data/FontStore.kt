@@ -18,6 +18,7 @@ class FontStore(private val context: Context) {
 
     companion object {
         private val SUPPORTED = setOf("ttf", "otf", "ttc")
+        private const val MAX_FONT_BYTES = 64L * 1024L * 1024L
         fun isSupported(name: String) = name.substringAfterLast('.', "").lowercase() in SUPPORTED
     }
 
@@ -38,7 +39,17 @@ class FontStore(private val context: Context) {
         val target = uniqueFile(name)
         runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output, 128 * 1024) }
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_FONT_BYTES) { "字体文件超过 64 MiB 限制" }
+                        output.write(buffer, 0, count)
+                    }
+                }
             } ?: return@withContext null
             // 验证确实能被系统 Typeface 解析
             Typeface.createFromFile(target)
@@ -53,7 +64,9 @@ class FontStore(private val context: Context) {
     }
 
     /** 已加载字体的缓存：切字号 / 行距会频繁重建排版样式，避免每次都重新解析字体文件。 */
-    private val typefaceCache = HashMap<String, Typeface?>()
+    private val typefaceCache = object : LinkedHashMap<String, Typeface?>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Typeface?>?): Boolean = size > 8
+    }
 
     /** 加载字体，失败返回 null（由调用方回退到内置字体）。 */
     fun typeface(name: String?): Typeface? {
