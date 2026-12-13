@@ -27,14 +27,16 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         // EPUB 是不可信输入。限制目录与单条目分配，避免畸形 ZIP / 压缩炸弹耗尽应用内存。
         const val MAX_CENTRAL_DIRECTORY_BYTES = 16 * 1024 * 1024
         const val MAX_ENTRIES = 100_000
-        const val MAX_COMPRESSED_ENTRY_BYTES = 128L * 1024 * 1024
-        const val MAX_UNCOMPRESSED_ENTRY_BYTES = 192L * 1024 * 1024
+        const val MAX_COMPRESSED_ENTRY_BYTES = 64L * 1024 * 1024
+        const val MAX_UNCOMPRESSED_ENTRY_BYTES = 96L * 1024 * 1024
     }
 
     val names: Set<String> get() = entries.keys
 
     /** 返回条目声明的解压大小，供图片等资源在分配内存前执行更严格的专用上限。 */
     fun entrySize(name: String): Long? = entries[name]?.size
+
+    fun entryCompressedSize(name: String): Long? = entries[name]?.compressedSize
 
     init {
         parseCentralDirectory()
@@ -171,39 +173,49 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         val extraLen = u16(header, 28)
         val dataOffset = entry.headerOffset + 30 + nameLen + extraLen
 
-        val compressed = ByteArray(entry.compressedSize.toInt().coerceAtLeast(0))
-        readFully(compressed, dataOffset)
-
         return when (entry.method) {
-            0 -> compressed
-            8 -> inflate(compressed, entry.size)
+            0 -> {
+                if (entry.size != entry.compressedSize) return null
+                ByteArray(entry.size.toInt()).also { readFully(it, dataOffset) }
+            }
+            // DEFLATE 直接从 FileChannel 分块喂给 Inflater，避免同时驻留整份压缩数据与解压数据。
+            8 -> inflateFromChannel(entry, dataOffset)
             else -> null
         }
     }
 
-    private fun inflate(data: ByteArray, expected: Long): ByteArray? {
-        if (expected !in 0..MAX_UNCOMPRESSED_ENTRY_BYTES) return null
+    private fun inflateFromChannel(entry: Entry, dataOffset: Long): ByteArray? {
+        if (entry.size !in 0..MAX_UNCOMPRESSED_ENTRY_BYTES) return null
+        if (entry.size == 0L) return ByteArray(0)
         return runCatching {
             val inflater = Inflater(true)
             try {
-                inflater.setInput(data)
-                if (expected == 0L) return@runCatching ByteArray(0)
-                val out = ByteArray(expected.toInt())
+                val output = ByteArray(entry.size.toInt())
+                val input = ByteArray(32 * 1024)
+                var fed = 0L
                 var written = 0
                 var stalled = 0
-                while (!inflater.finished() && written < out.size) {
-                    val n = inflater.inflate(out, written, out.size - written)
-                    if (n > 0) {
-                        written += n
+                while (!inflater.finished() && written < output.size) {
+                    if (inflater.needsInput()) {
+                        if (fed >= entry.compressedSize) break
+                        val chunk = minOf(input.size.toLong(), entry.compressedSize - fed).toInt()
+                        readFully(input, dataOffset + fed, chunk)
+                        fed += chunk
+                        inflater.setInput(input, 0, chunk)
+                    }
+                    val count = inflater.inflate(output, written, output.size - written)
+                    if (count > 0) {
+                        written += count
                         stalled = 0
-                    } else if (inflater.needsInput() || inflater.needsDictionary() || inflater.finished() || ++stalled > 4) {
+                    } else if (inflater.finished() || inflater.needsDictionary() ||
+                        (inflater.needsInput() && fed >= entry.compressedSize) || ++stalled > 4
+                    ) {
                         break
                     }
                 }
-                // 按目录声明长度分配一次；不再创建 ByteArrayOutputStream 与第二份大数组。
-                if (written == out.size) out else out.copyOf(written)
+                // 不接受与中央目录声明长度不一致的条目，避免把截断/伪造内容交给解析器。
+                if (written == output.size && inflater.finished()) output else null
             } finally {
-                // Inflater 持有 native 缓冲区，异常路径也必须释放。
                 inflater.end()
             }
         }.getOrNull()
