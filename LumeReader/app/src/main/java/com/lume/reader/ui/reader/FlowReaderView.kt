@@ -865,7 +865,11 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
 
     private val cache = LinkedHashMap<Key, Bitmap>(8, 0.75f, true)
     private var bytes = 0L
-    private val maxBytes = 16L * 1024 * 1024
+    private val maxBytes = 12L * 1024 * 1024
+    private companion object {
+        const val MAX_SOURCE_BYTES = 32 * 1024 * 1024
+        const val MAX_BITMAP_PIXELS = 8_000_000L
+    }
 
     fun get(path: String, maxWidth: Int): Bitmap? {
         if (path.isEmpty()) return null
@@ -876,6 +880,7 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         synchronized(cache) { cache[key]?.let { return it } }
         // 读取源 zip 也可能因个别条目损坏抛异常，必须兜底，否则会击穿渲染协程。
         val raw = runCatching { read(path) }.getOrNull() ?: return null
+        if (raw.size > MAX_SOURCE_BYTES) return null
         val bitmap = runCatching { decodeScaled(raw, safeWidth) }.getOrNull() ?: return null
         synchronized(cache) {
             // 多个页面可能同时请求同一图片；只保留先入缓存的实例，防止重复计入预算。
@@ -894,14 +899,25 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         return bitmap
     }
 
+    fun clear() {
+        synchronized(cache) {
+            cache.clear()
+            bytes = 0L
+        }
+    }
+
     private fun decodeScaled(bytes: ByteArray, maxWidth: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         val w = bounds.outWidth
-        if (w <= 0 || bounds.outHeight <= 0) return null
-        if (maxWidth > 0) {
-            while (w / sample > maxWidth * 1.4f && sample < 128) sample *= 2
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return null
+        while (sample < 512) {
+            val scaledW = (w.toLong() + sample - 1L) / sample
+            val scaledH = (h.toLong() + sample - 1L) / sample
+            if (scaledW <= maxWidth * 1.4f && scaledW * scaledH <= MAX_BITMAP_PIXELS) break
+            sample *= 2
         }
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
