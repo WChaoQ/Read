@@ -868,7 +868,7 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
     private val maxBytes = 12L * 1024 * 1024
     private companion object {
         const val MAX_SOURCE_BYTES = 32 * 1024 * 1024
-        const val MAX_BITMAP_PIXELS = 8_000_000L
+        const val MAX_BITMAP_PIXELS = 6_000_000L
     }
 
     fun get(path: String, maxWidth: Int): Bitmap? {
