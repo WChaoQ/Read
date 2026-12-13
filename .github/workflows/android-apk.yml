@@ -1,6 +1,9 @@
 name: Android APK
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -45,7 +48,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: LumeReader-1.8.0-debug
+          name: LumeReader-1.9.0-debug
           path: LumeReader/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
