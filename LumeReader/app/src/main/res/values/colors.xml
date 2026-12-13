@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="window_bg">#FFFBFE</color>
-    <color name="ic_bg">#5D5FEF</color>
+    <color name="window_bg">#F4F5F0</color>
+    <color name="ic_bg">#183B31</color>
 </resources>
