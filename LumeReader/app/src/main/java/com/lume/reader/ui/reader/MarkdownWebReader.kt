@@ -5,6 +5,8 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.lume.reader.format.MarkdownHtmlRenderer
@@ -17,6 +19,7 @@ fun MarkdownWebReader(
     onPosition: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val latestOnPosition by rememberUpdatedState(onPosition)
     val html = MarkdownHtmlRenderer.render(
         source = source,
         foreground = style.colors.fg,
@@ -32,7 +35,7 @@ fun MarkdownWebReader(
                     super.onScrollChanged(l, t, oldl, oldt)
                     val range = (contentHeight * scale - height).toFloat().coerceAtLeast(1f)
                     val ratio = (scrollY / range).coerceIn(0f, 1f)
-                    onPosition((ratio * 100f).toInt(), 101)
+                    latestOnPosition((ratio * 100f).toInt(), 101)
                 }
             }.apply {
                 layoutParams = ViewGroup.LayoutParams(
