@@ -21,6 +21,8 @@ import org.commonmark.node.Emphasis
 import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
+import org.commonmark.node.HtmlBlock
+import org.commonmark.node.HtmlInline
 import org.commonmark.node.Image
 import org.commonmark.node.IndentedCodeBlock
 import org.commonmark.node.Link
@@ -104,12 +106,7 @@ object MarkdownAstParser {
                             imageRatio = 0.72f,
                         )
                     } else if (plain.isNotEmpty()) {
-                        val math = plain.startsWith("\$\$") && plain.endsWith("\$\$") && plain.length > 4
-                        out += if (math) {
-                            Block(BlockKind.CODE, AnnotatedString(plain.removePrefix("\$\$").removeSuffix("\$\$").trim()), codeLang = "math")
-                        } else {
-                            Block(if (quote) BlockKind.QUOTE else BlockKind.PARAGRAPH, inline(node))
-                        }
+                        out += Block(if (quote) BlockKind.QUOTE else BlockKind.PARAGRAPH, inline(node))
                     }
                 }
                 is FencedCodeBlock -> {
