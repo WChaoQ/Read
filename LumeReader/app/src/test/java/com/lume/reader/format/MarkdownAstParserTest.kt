@@ -94,7 +94,7 @@ class MarkdownAstParserTest {
     }
     @Test
     fun parsesDisplayMathAsItsOwnBlock() {
-        val doc = MarkdownAstParser.parse("\\$\\$\\\\frac{a}{b}\\$\\$")
+        val doc = MarkdownAstParser.parse("\$\$\\frac{a}{b}\$\$")
         assertTrue(doc.blocks.any { it.kind == BlockKind.MATH && it.text.text.contains("⁄") })
     }
 }
