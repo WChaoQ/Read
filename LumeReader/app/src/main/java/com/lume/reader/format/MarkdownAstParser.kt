@@ -1,5 +1,6 @@
 package com.lume.reader.format
 
+import android.net.Uri
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -49,11 +50,13 @@ object MarkdownAstParser {
 
     fun parse(source: String): RichDoc {
         val normalized = source.replace("\r\n", "\n").replace('\r', '\n')
-        val document = parser.parse(normalized)
+        val svgAssets = linkedMapOf<String, String>()
+        val prepared = extractEmbeddedSvg(normalized, svgAssets)
+        val document = parser.parse(prepared)
         val blocks = mutableListOf<Block>()
         val toc = mutableListOf<TocItem>()
         var headingSequence = 0
-        appendBlocks(document, blocks, toc) { headingSequence++ }
+        appendBlocks(document, blocks, toc, svgAssets) { headingSequence++ }
         val title = toc.firstOrNull { it.level == 1 }?.title ?: toc.firstOrNull()?.title
         return RichDoc(
             blocks = blocks,
@@ -68,6 +71,7 @@ object MarkdownAstParser {
         parent: Node,
         out: MutableList<Block>,
         toc: MutableList<TocItem>,
+        svgAssets: Map<String, String>,
         nextHeading: () -> Int,
         quote: Boolean = false,
     ) {
@@ -86,8 +90,11 @@ object MarkdownAstParser {
                 }
                 is Paragraph -> {
                     val plain = plainText(node).trim()
+                    val svg = svgAssets[plain]
                     val onlyImage = node.firstChild as? Image
-                    if (onlyImage != null && onlyImage.next == null) {
+                    if (svg != null) {
+                        out += Block(BlockKind.IMAGE, rawContent = svg, imageRatio = svgRatio(svg))
+                    } else if (onlyImage != null && onlyImage.next == null) {
                         out += Block(
                             BlockKind.IMAGE,
                             AnnotatedString(plain),
@@ -110,7 +117,7 @@ object MarkdownAstParser {
                 is IndentedCodeBlock -> {
                     out += Block(BlockKind.CODE, AnnotatedString(node.literal.orEmpty().trimEnd()), codeLang = null)
                 }
-                is BlockQuote -> appendBlocks(node, out, toc, nextHeading, quote = true)
+                is BlockQuote -> appendBlocks(node, out, toc, svgAssets, nextHeading, quote = true)
                 is ThematicBreak -> out += Block(BlockKind.RULE)
                 is HtmlBlock -> appendHtml(node.literal.orEmpty(), out)
                 else -> when (node.javaClass.simpleName) {
