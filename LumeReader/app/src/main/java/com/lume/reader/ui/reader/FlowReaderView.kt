@@ -225,7 +225,6 @@ fun NativeReaderView(
     // 估算单项高度（页面 + 分割线），把持久化的滚动比例还原成像素偏移；
     // 用比例而非像素存档，横竖屏 / 字号变化后仍落在同一处。
     val itemHeightPx = pageHeightPx + with(density) { 23.dp.toPx() }.roundToInt()
-    val carrySliceCount = bridge?.slices?.size ?: 0
     // ContinuousReader has exactly one LazyColumn item per source block.
     // Never derive its index by summing slices from a paginated snapshot.
     val initialListIndex = if (vertical) {
@@ -241,8 +240,7 @@ fun NativeReaderView(
     handler.canBackward = ready && hasPrev
     handler.canForward = ready && hasNext
 
-    // 触发续翻的这一刻，pages/blocks 仍完整属于旧章：截取屏幕上可见的末尾几页，
-    // 连同首个可见项的滚动偏移一起交给新章列表，替换前后画面完全一致。
+    // 触发续翻时截取旧章当前可见位置之后的剩余块，连同滚动偏移交给新章列表。
     fun captureBridge(): ChapterBridge? {
         if (!vertical || blocks.isEmpty()) return null
         val carryCount = bridge?.slices?.size ?: 0
@@ -424,7 +422,7 @@ private fun PagerReader(
     }
 }
 
-/** 上下连续滚动模式：LazyColumn 逐页排列，页与页之间一条淡分割线。 */
+/** 上下连续滚动模式：LazyColumn 直接按源块懒加载，不生成分页副本。 */
 @Composable
 private fun ContinuousReader(
     blocks: List<Block>,
