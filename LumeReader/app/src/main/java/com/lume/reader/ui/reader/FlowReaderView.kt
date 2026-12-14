@@ -667,7 +667,7 @@ private fun BlockView(
             }
         }
 
-        BlockKind.TABLE -> TableBlockView(block, style, density, pageHeightPx)
+        BlockKind.TABLE -> TableBlockView(block, style)
 
         BlockKind.MATH -> {
             val mathStyle = style.textStyle(block, false)
@@ -802,7 +802,7 @@ private fun sliceText(
 }
 
 @Composable
-private fun TableBlockView(block: Block, style: ReaderStyle, density: Density, pageHeightPx: Int) {
+private fun TableBlockView(block: Block, style: ReaderStyle) {
     val cellWidth = 148.dp
     Column(
         modifier = Modifier
@@ -844,7 +844,7 @@ private fun TableBlockView(block: Block, style: ReaderStyle, density: Density, p
             if (rowIndex < block.rows.lastIndex) {
                 Box(
                     Modifier
-                        .fillMaxWidth()
+                        .width(cellWidth * block.rows.maxOfOrNull { it.size }?.coerceAtLeast(1).orEmptyCount())
                         .height(1.dp)
                         .background(style.border.copy(alpha = 0.25f))
                 )
