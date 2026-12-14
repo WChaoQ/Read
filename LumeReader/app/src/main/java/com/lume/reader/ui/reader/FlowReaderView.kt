@@ -438,81 +438,83 @@ private fun ContinuousReader(
     bridge: ChapterBridge?,
     modifier: Modifier,
 ) {
-    val last = pages.lastIndex.coerceAtLeast(0)
+    val last = blocks.lastIndex.coerceAtLeast(0)
     val carryPages = bridge?.pages.orEmpty()
     val carryBlocks = bridge?.blocks.orEmpty()
-    val bridgeCount = carryPages.size
-    val slices = remember(carryPages, pages) {
+    val carryEntries = remember(carryPages, carryBlocks) {
         buildList {
-            carryPages.forEach { page -> page.slices.forEach { add(carryBlocks to it) } }
-            pages.forEach { page -> page.slices.forEach { add(blocks to it) } }
+            carryPages.forEach { page ->
+                page.slices.forEach { slice ->
+                    val block = carryBlocks.getOrNull(slice.blockIndex) ?: return@forEach
+                    add(FlowEntry(carryBlocks, slice, "carry:\${slice.blockIndex}:\${slice.start}", block.kind))
+                }
+            }
         }
     }
-    fun itemToPage(item: Int): Int {
-        val contentItem = (item - carryPages.sumOf { it.slices.size }).coerceAtLeast(0)
-        var consumed = 0
-        for (index in pages.indices) {
-            val count = pages[index].slices.size
-            if (contentItem < consumed + count) return index
-            consumed += count
+    val entries = remember(carryEntries, blocks) {
+        carryEntries + blocks.mapIndexed { index, block ->
+            FlowEntry(blocks, Slice(index, 0, 0), "block:$index", block.kind)
         }
-        return last
     }
-    LaunchedEffect(targetPage, pages, bridgeCount, targetScrollFraction) {
+    val carryCount = carryEntries.size
+
+    LaunchedEffect(targetPage, blocks, carryCount, targetScrollFraction) {
         val target = targetPage ?: return@LaunchedEffect
-        val page = target.coerceIn(0, last)
-        val item = bridgeCount.let { carryPages.sumOf { it.slices.size } } +
-            pages.take(page).sumOf { it.slices.size }
-        if (item in slices.indices) {
-            listState.scrollToItem(item)
+        val itemIndex = carryCount + target.coerceIn(0, last)
+        if (itemIndex in entries.indices) {
+            listState.scrollToItem(itemIndex)
             if (targetScrollFraction > 0f) {
                 withFrameNanos { }
-                val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
-                if (height > 0) listState.scrollToItem(item, (height * targetScrollFraction.coerceIn(0f, 0.95f)).roundToInt())
+                val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }?.size ?: 0
+                if (height > 0) listState.scrollToItem(itemIndex, (height * targetScrollFraction.coerceIn(0f, 0.95f)).roundToInt())
             }
         }
         onTargetConsumed()
     }
-    LaunchedEffect(listState, slices) {
+
+    LaunchedEffect(listState, blocks, carryCount) {
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
-            val page = itemToPage(item)
-            onPageChanged(page, pages.size)
+            onPageChanged((item - carryCount).coerceIn(0, last), blocks.size)
         }
     }
-    LaunchedEffect(listState, slices) {
+
+    LaunchedEffect(listState, entries) {
         snapshotFlow {
             val item = listState.firstVisibleItemIndex
             val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
-            val fraction = if (height > 0) (listState.firstVisibleItemScrollOffset.toFloat() / height).coerceIn(0f, 1f) else 0f
+            val fraction = if (height > 0) (listState.firstVisibleItemScrollOffset.toFloat() / height).coerceIn(0f, 0.98f) else 0f
             item to fraction
         }.collect { (item, fraction) ->
-            val slice = slices.getOrNull(item)?.second
-            onScrollSample(slice?.blockIndex ?: -1, slice?.start ?: 0, fraction)
+            val entry = entries.getOrNull(item)
+            onScrollSample(entry?.slice?.blockIndex ?: -1, entry?.slice?.start ?: 0, fraction)
         }
     }
+
+    val horizontalMargin = with(LocalDensity.current) { marginPx.toDp() }
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize().pointerInput(Unit) {
+        modifier = modifier.fillMaxSize().pointerInput(onTap) {
             detectTapGestures { offset ->
                 onTap((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f))
             }
         },
     ) {
-        items(count = slices.size, key = { it }) { index ->
-            val entry = slices[index]
-            val block = entry.first.getOrNull(entry.second.blockIndex)
+        items(
+            count = entries.size,
+            key = { index -> entries[index].key },
+            contentType = { index -> entries[index].kind },
+        ) { index ->
+            val entry = entries[index]
+            val block = entry.blocks.getOrNull(entry.slice.blockIndex)
             if (block != null) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = with(LocalDensity.current) { marginPx.toDp() })
-                ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = horizontalMargin)) {
                     Spacer(Modifier.height(style.spaceBefore(block)))
                     BlockView(
                         block = block,
-                        slice = entry.second,
+                        slice = entry.slice,
                         style = style,
-                        pageHeightPx = Int.MAX_VALUE / 4,
+                        // 真实视口高度限制图片与表格，避免 Int.MAX_VALUE 转成异常大的 Dp。
+                        pageHeightPx = pageHeightPx.coerceAtLeast(1),
                         pageWidthPx = pageWidthPx,
                         imageLoader = imageLoader,
                     )
@@ -521,6 +523,14 @@ private fun ContinuousReader(
         }
     }
 }
+
+private data class FlowEntry(
+    val blocks: List<Block>,
+    val slice: Slice,
+    val key: String,
+    val kind: BlockKind,
+)
+
 
 /** 页与页之间的淡分割线。 */
 @Composable

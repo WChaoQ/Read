@@ -28,7 +28,7 @@ fun LumeTheme(
     }
     val context = LocalContext.current
     val seed = SeedColors[seedIndex.mod(SeedColors.size)].second
-    val scheme = remember(dark, dynamic, seed) {
+    val scheme = remember(dark, dynamic, seed, context) {
         if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
@@ -43,6 +43,8 @@ fun LumeTheme(
                 isAppearanceLightStatusBars = !dark
                 isAppearanceLightNavigationBars = !dark
             }
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
         }
     }
     MaterialTheme(colorScheme = scheme, typography = LumeTypography, shapes = LumeShapes, content = content)
