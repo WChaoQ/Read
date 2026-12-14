@@ -51,8 +51,7 @@ object MarkdownAstParser {
     fun parse(source: String): RichDoc {
         val normalized = source.replace("\r\n", "\n").replace('\r', '\n')
         val svgAssets = linkedMapOf<String, String>()
-        val markExpanded = Regex("""(?is)<mark>(.*?)</mark>""").replace(normalized) { "==" + it.groupValues[1] + "==" }
-        val prepared = extractEmbeddedSvg(markExpanded, svgAssets)
+        val prepared = extractEmbeddedSvg(normalized, svgAssets)
         val document = parser.parse(prepared)
         val blocks = mutableListOf<Block>()
         val toc = mutableListOf<TocItem>()
