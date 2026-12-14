@@ -153,16 +153,16 @@ object MarkdownAstParser {
                 var task: String? = null
                 var firstParagraph: Node? = null
                 while (child != null) {
-                    if (child.javaClass.simpleName == "TaskListItemMarker") task = "☐"
+                    if (child.javaClass.simpleName == "TaskListItemMarker") {
+                        val checked = runCatching { child.javaClass.getMethod("isChecked").invoke(child) as? Boolean }.getOrNull() == true
+                        task = if (checked) "☑" else "☐"
+                    }
                     if (child is Paragraph && firstParagraph == null) firstParagraph = child
                     child = child.next
                 }
                 if (firstParagraph != null) {
                     val raw = inline(firstParagraph)
-                    val checked = taskMarker(item)
                     val marker = when {
-                        checked == "checked" -> "☑"
-                        checked == "unchecked" -> "☐"
                         task != null -> task
                         ordered -> "$number."
                         else -> "•"
@@ -179,15 +179,6 @@ object MarkdownAstParser {
                 }
             }
             item = item.next
-        }
-    }
-
-    private fun taskMarker(item: Node): String? {
-        val text = plainText(item).trimStart()
-        return when {
-            text.startsWith("[x]", true) -> "checked"
-            text.startsWith("[ ]") -> "unchecked"
-            else -> null
         }
     }
 
