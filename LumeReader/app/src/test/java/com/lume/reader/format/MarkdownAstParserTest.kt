@@ -24,10 +24,11 @@ class MarkdownAstParserTest {
     }
 
     @Test
-    fun ignoresRawHtmlInsteadOfConvertingItToText() {
-        val doc = MarkdownAstParser.parse("<div>not rendered</div>\n\nvisible Markdown")
-        assertFalse(doc.blocks.any { it.text.text.contains("not rendered") })
+    fun stripsHtmlTagsButKeepsTheirTextAndFollowingMarkdown() {
+        val doc = MarkdownAstParser.parse("<div>visible inside wrapper</div>\n\nvisible Markdown")
+        assertTrue(doc.blocks.any { it.text.text.contains("visible inside wrapper") })
         assertTrue(doc.blocks.any { it.text.text.contains("visible Markdown") })
+        assertFalse(doc.blocks.any { it.text.text.contains("<div>") })
     }
 
     @Test
@@ -40,8 +41,60 @@ class MarkdownAstParserTest {
     }
 
     @Test
+    fun keepsSvgWrappedByUnsupportedHtmlContainers() {
+        val source = """
+            <div align="center">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10">
+              <rect width="20" height="10"/>
+            </svg>
+            <p>SVG caption retained</p>
+            </div>
+
+            Following paragraph retained.
+        """.trimIndent()
+        val doc = MarkdownAstParser.parse(source)
+        assertTrue(doc.blocks.any { it.kind == BlockKind.IMAGE && it.rawContent?.contains("<svg") == true })
+        assertTrue(doc.blocks.any { it.text.text.contains("SVG caption retained") })
+        assertTrue(doc.blocks.any { it.text.text.contains("Following paragraph retained") })
+    }
+
+    @Test
+    fun doesNotExtractSvgFromInlineCodeOrFencedCode() {
+        val tick = "\u0060"
+        val source = tick + "<svg>literal</svg>" + tick + "\n\n" +
+            tick.repeat(3) + "html\n<svg>code sample</svg>\n" + tick.repeat(3)
+        val doc = MarkdownAstParser.parse(source)
+        assertFalse(doc.blocks.any { it.kind == BlockKind.IMAGE })
+        assertTrue(doc.blocks.any { it.text.text.contains("<svg>literal</svg>") })
+        assertTrue(doc.blocks.any { it.kind == BlockKind.CODE && it.text.text.contains("<svg>code sample</svg>") })
+    }
+
+    @Test
+    fun keepsNestedListParagraphsQuotesAndCode() {
+        val source = """
+            1. First item
+               * Nested item
+                 - Deep item
+               > Nested quote
+               > second quote line
+
+               \u0060\u0060\u0060bash
+               echo nested
+               \u0060\u0060\u0060
+
+               Continuation paragraph.
+        """.trimIndent()
+        val doc = MarkdownAstParser.parse(source)
+        assertTrue(doc.blocks.any { it.kind == BlockKind.LIST && it.level == 0 })
+        assertTrue(doc.blocks.any { it.kind == BlockKind.LIST && it.level >= 1 })
+        assertTrue(doc.blocks.any { it.kind == BlockKind.QUOTE && it.text.text.contains("Nested quote") })
+        assertTrue(doc.blocks.any { it.kind == BlockKind.CODE && it.text.text.contains("echo nested") })
+        assertTrue(doc.blocks.any { it.kind == BlockKind.PARAGRAPH && it.text.text.contains("Continuation paragraph") })
+    }
+
+    @Test
     fun parsesDisplayMathAsItsOwnBlock() {
-        val doc = MarkdownAstParser.parse("\$\$\\frac{a}{b}\$\$")
+        val doc = MarkdownAstParser.parse("\\$\\$\\\\frac{a}{b}\\$\\$")
         assertTrue(doc.blocks.any { it.kind == BlockKind.MATH && it.text.text.contains("⁄") })
     }
 }
