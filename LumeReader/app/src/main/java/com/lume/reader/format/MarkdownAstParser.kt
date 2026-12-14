@@ -183,7 +183,7 @@ object MarkdownAstParser {
                 "BulletList", "OrderedList" -> appendList(node, out, toc, svgAssets, nextHeading, level)
                 "TableBlock" -> appendTable(node, out)
                 "FootnoteDefinition" -> {
-                    val value = plainText(node).trim()
+                    val value = restoreMathTokens(plainText(node)).trim()
                     if (value.isNotEmpty()) out += Block(BlockKind.QUOTE, AnnotatedString(value), level = level)
                 }
                 else -> if (node.firstChild != null) appendBlocks(node, out, toc, svgAssets, nextHeading, quote, level)
