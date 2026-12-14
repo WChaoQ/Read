@@ -214,8 +214,10 @@ fun NativeReaderView(
     // 估算单项高度（页面 + 分割线），把持久化的滚动比例还原成像素偏移；
     // 用比例而非像素存档，横竖屏 / 字号变化后仍落在同一处。
     val itemHeightPx = pageHeightPx + with(density) { 23.dp.toPx() }.roundToInt()
+    val carrySliceCount = bridge?.pages.orEmpty().sumOf { it.slices.size }
+    val initialSliceIndex = carrySliceCount + pages.take(initialPage.coerceIn(0, last)).sumOf { it.slices.size }
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = if (bridge != null) 0 else initialPage.coerceIn(0, last),
+        initialFirstVisibleItemIndex = if (bridge != null) 0 else initialSliceIndex,
         initialFirstVisibleItemScrollOffset = bridge?.offsetPx?.coerceAtLeast(0)
             ?: (targetScrollFraction * itemHeightPx).roundToInt().coerceAtLeast(0),
     )
@@ -440,10 +442,11 @@ private fun ContinuousReader(
         }
     }
     fun itemToPage(item: Int): Int {
+        val contentItem = (item - carryPages.sumOf { it.slices.size }).coerceAtLeast(0)
         var consumed = 0
         for (index in pages.indices) {
             val count = pages[index].slices.size
-            if (item < consumed + count) return index
+            if (contentItem < consumed + count) return index
             consumed += count
         }
         return last
