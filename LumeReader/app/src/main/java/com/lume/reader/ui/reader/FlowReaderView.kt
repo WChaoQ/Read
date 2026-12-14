@@ -117,6 +117,7 @@ fun rememberPages(
     style: ReaderStyle,
     widthPx: Int,
     heightPx: Int,
+    enabled: Boolean = true,
 ): State<PagesState> {
     val density = LocalDensity.current
     val resolver = LocalFontFamilyResolver.current
@@ -133,7 +134,12 @@ fun rememberPages(
     // 只在章节（blocks 身份）变化时递增；样式变化不递增
     LaunchedEffect(blocks) { chapterId.intValue += 1 }
 
-    LaunchedEffect(blocks, style, widthPx, heightPx) {
+    LaunchedEffect(blocks, style, widthPx, heightPx, enabled) {
+        if (!enabled) {
+            val blockPages = blocks.indices.map { Page(listOf(Slice(it, 0, 0))) }
+            state.value = PagesState(blocks, blockPages, true, chapterId.intValue)
+            return@LaunchedEffect
+        }
         if (blocks.isEmpty() || widthPx <= 0 || heightPx <= 0) {
             state.value = PagesState(blocks, listOf(Page(emptyList())), true, chapterId.intValue)
             return@LaunchedEffect
