@@ -31,6 +31,8 @@ object MathParser {
         "in" to "∈", "notin" to "∉", "subset" to "⊂", "subseteq" to "⊆",
         "cup" to "∪", "cap" to "∩", "forall" to "∀", "exists" to "∃",
         "therefore" to "∴", "because" to "∵", "ldots" to "…", "cdots" to "⋯",
+        "uparrow" to "↑", "downarrow" to "↓", "updownarrow" to "↕", "mapsto" to "↦",
+        "hbar" to "ℏ", "ell" to "ℓ",
         "angle" to "∠", "perp" to "⊥", "parallel" to "∥"
     )
     private val superscript = mapOf(
@@ -67,7 +69,58 @@ object MathParser {
         }
     }
 
-    fun render(source: String): String = TexReader(source).read()
+    fun render(source: String): String = TexReader(expandEnvironments(source)).read()
+
+    private fun expandEnvironments(source: String): String {
+        val matrix = Regex(
+            """\\begin\{(bmatrix|pmatrix|Bmatrix|vmatrix|Vmatrix|matrix)\}([\s\S]*?)\\end\{\1\}"""
+        )
+        var value = matrix.replace(source) { match ->
+            val environment = match.groupValues[1]
+            val rows = match.groupValues[2]
+                .split(Regex("""\\\\\s*"""))
+                .map { it.replace("&", "    ").trim() }
+                .filter { it.isNotEmpty() }
+            val left = when (environment) {
+                "bmatrix" -> "⎡"
+                "pmatrix" -> "("
+                "Bmatrix" -> "⎧"
+                "vmatrix" -> "│"
+                "Vmatrix" -> "║"
+                else -> " "
+            }
+            val right = when (environment) {
+                "bmatrix" -> "⎤"
+                "pmatrix" -> ")"
+                "Bmatrix" -> "⎫"
+                "vmatrix" -> "│"
+                "Vmatrix" -> "║"
+                else -> " "
+            }
+            rows.mapIndexed { index, row ->
+                val l = if (environment == "bmatrix" && index > 0) "⎢" else left
+                val r = if (environment == "bmatrix" && index < rows.lastIndex) "⎥" else right
+                l + " " + row + " " + r
+            }.joinToString("\n")
+        }
+        val aligned = Regex(
+            """\\begin\{(aligned|align|alignedat|gathered|gather|multline|cases)\}([\s\S]*?)\\end\{\1\}"""
+        )
+        value = aligned.replace(value) { match ->
+            val environment = match.groupValues[1]
+            match.groupValues[2]
+                .split(Regex("""\\\\\s*"""))
+                .map { row ->
+                    val parts = row.split('&').map { it.trim() }
+                    if (environment == "cases" && parts.size > 1) {
+                        "  " + parts[0] + "    " + parts.drop(1).joinToString(" ")
+                    } else parts.joinToString("    ")
+                }
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+        }
+        return value
+    }
 
     private class TexReader(private val source: String) {
         private var index = 0
@@ -128,7 +181,11 @@ object MathParser {
                 }
                 "sqrt" -> "√" + readArgument()
                 "text", "mathrm", "mathbf", "mathit", "operatorname" -> readArgument()
-                "left", "right", "displaystyle", "limits", "quad", "qquad" -> ""
+                "left", "right", "displaystyle", "limits", "quad", "qquad", "nonumber", "notag" -> ""
+                "tag", "label" -> { readArgument(); "" }
+                "vec" -> readArgument() + "⃗"
+                "hat" -> readArgument() + "̂"
+                "bar", "overline" -> readArgument() + "̅"
                 "langle" -> "⟨"
                 "rangle" -> "⟩"
                 "lvert", "vert" -> "|"
