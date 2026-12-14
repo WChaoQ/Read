@@ -111,6 +111,10 @@ fun ReaderSettingsSheet(
     onSelectFont: (String?) -> Unit,
     onImportFont: (Uri, (String?) -> Unit) -> Unit,
     onDeleteFont: (String) -> Unit,
+    showReadMode: Boolean = true,
+    showLineHeight: Boolean = true,
+    showMargin: Boolean = true,
+    showJustify: Boolean = true,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var fontHint by remember { mutableStateOf<String?>(null) }
@@ -167,6 +171,7 @@ fun ReaderSettingsSheet(
                     .padding(top = 14.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
+                if (showReadMode) {
                 // ---------------------------------------------------------- 阅读方式
                 SectionLabel(Icons.Rounded.AutoStories, "阅读方式")
                 SettingsCard {
@@ -188,6 +193,8 @@ fun ReaderSettingsSheet(
                             modifier = Modifier.padding(top = 10.dp),
                         )
                     }
+                }
+
                 }
 
                 // ---------------------------------------------------------- 文字与排版
@@ -243,7 +250,7 @@ fun ReaderSettingsSheet(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                        SliderSetting(
+                        if (showLineHeight) SliderSetting(
                             icon = Icons.Rounded.FormatLineSpacing,
                             label = "行距",
                             valueText = { String.format(Locale.ROOT, "%.2f ×", it) },
@@ -251,8 +258,8 @@ fun ReaderSettingsSheet(
                             range = 1.2f..2.4f,
                             onCommit = onLineHeight,
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        SliderSetting(
+                        if (showLineHeight) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        if (showMargin) SliderSetting(
                             icon = Icons.Rounded.Straighten,
                             label = "页边距",
                             valueText = { "${it.roundToInt()} dp" },
@@ -260,8 +267,8 @@ fun ReaderSettingsSheet(
                             range = 8f..48f,
                             onCommit = { onMargin(it.roundToInt()) },
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        SwitchItem(
+                        if (showMargin) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        if (showJustify) SwitchItem(
                             icon = Icons.Rounded.FormatAlignJustify,
                             title = "两端对齐",
                             subtitle = "段落左右边缘对齐，标题与代码保持左对齐",
