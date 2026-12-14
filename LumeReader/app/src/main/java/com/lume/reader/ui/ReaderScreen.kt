@@ -85,6 +85,7 @@ import com.lume.reader.ui.reader.findPageByAnchor
 import com.lume.reader.ui.reader.relocateOnRelayout
 import com.lume.reader.ui.reader.rememberPages
 import com.lume.reader.ui.sheets.ReaderSettingsSheet
+import com.lume.reader.ui.sheets.PdfSettingsSheet
 import com.lume.reader.ui.sheets.TocSheet
 import com.lume.reader.vm.ReaderKind
 import com.lume.reader.vm.ReaderViewModel
@@ -96,8 +97,20 @@ import kotlin.math.roundToInt
 fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     val state = vm.state
     val settings = vm.settings
+    val markdownSettings = vm.markdownSettings
+    val isMarkdown = state.book?.type == BookFormat.MD
+    val effectiveSettings = remember(settings, markdownSettings, isMarkdown) {
+        if (isMarkdown) settings.copy(
+            fontSize = markdownSettings.fontSize,
+            fontFamily = markdownSettings.fontFamily,
+            customFont = markdownSettings.customFont,
+            paper = markdownSettings.paper,
+            margin = 0,
+            readMode = 1,
+        ) else settings
+    }
     val systemDark = isSystemInDarkTheme()
-    val paper = remember(settings.paper, systemDark) { Paper.of(settings, systemDark) }
+    val paper = remember(effectiveSettings.paper, systemDark) { Paper.of(effectiveSettings, systemDark) }
     val paperColor = remember(paper.bg) { Color(AndroidColor.parseColor(paper.bg)) }
     val inkColor = remember(paper.fg) { Color(AndroidColor.parseColor(paper.fg)) }
     val accentColor = remember(paper.accent) { Color(AndroidColor.parseColor(paper.accent)) }
@@ -105,10 +118,10 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     val surfaceColor = remember(paper.surface) { Color(AndroidColor.parseColor(paper.surface)) }
     val borderColor = remember(paper.border) { Color(AndroidColor.parseColor(paper.border)) }
     val appContext = LocalContext.current.applicationContext
-    val style = remember(settings, paper, settings.customFont, appContext) {
+    val style = remember(effectiveSettings, paper, effectiveSettings.customFont, appContext) {
         val family = (appContext as? LumeApp)?.container?.fonts
-            ?.typeface(settings.customFont)?.let { FontFamily(it) }
-        ReaderStyle(settings, paper, family)
+            ?.typeface(effectiveSettings.customFont)?.let { FontFamily(it) }
+        ReaderStyle(effectiveSettings, paper, family)
     }
     val imageCache = remember(vm) { EpubImageCache { path -> vm.imageBytes(path) } }
     DisposableEffect(imageCache) {
@@ -246,6 +259,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                         onPageChanged = onPdfProgress,
                         onScrollSample = onScrollSample,
                         onTap = onToggleChrome,
+                        horizontal = vm.pdfSettings.scrollDirection == 0,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -255,7 +269,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                 TextReader(
                     blocks = vm.doc.blocks,
                     style = style,
-                    vertical = settings.readMode == 1,
+                    vertical = isMarkdown || settings.readMode == 1,
                     seek = vm.seekRequest,
                     anchor = vm.anchorRequest,
                     onSeekConsumed = onSeekConsumed,
@@ -268,7 +282,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                     onFlipPastStart = onFlipStart,
                     onFlipPastEnd = onFlipEnd,
                     imageLoader = imageLoader,
-                    marginPxDp = settings.margin,
+                    marginPxDp = if (isMarkdown) 0 else settings.margin,
                     topInset = stableTop,
                 )
             }
@@ -365,7 +379,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                     muted = mutedColor,
                     accent = accentColor,
                     expanded = jumpOpen,
-                    continuous = settings.readMode == 1,
+                    continuous = isMarkdown || settings.readMode == 1,
                     onClick = { chrome = true; jumpOpen = true },
                 )
             }
@@ -416,22 +430,49 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     }
 
     if (showSettings) {
-        ReaderSettingsSheet(
-            settings = settings,
-            importedFonts = vm.importedFonts,
-            onDismiss = { showSettings = false },
-            onFontSize = { v -> vm.updateSetting { it.setFontSize(v) } },
-            onLineHeight = { v -> vm.updateSetting { it.setLineHeight(v) } },
-            onMargin = { v -> vm.updateSetting { it.setMargin(v) } },
-            onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
-            onReadMode = { v -> vm.updateSetting { it.setReadMode(v) } },
-            onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
-            onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
-            onKeepAwake = { v -> vm.updateSetting { it.setKeepAwake(v) } },
-            onSelectFont = { name -> vm.selectFont(name) },
-            onImportFont = { uri, cb -> vm.importFont(uri, cb) },
-            onDeleteFont = { name -> vm.deleteFont(name) },
-        )
+        when {
+            state.kind == ReaderKind.PDF -> PdfSettingsSheet(
+                settings = vm.pdfSettings,
+                onDirection = { v -> vm.updatePdfSetting { it.setPdfScrollDirection(v) } },
+                onDismiss = { showSettings = false },
+            )
+            isMarkdown -> ReaderSettingsSheet(
+                settings = effectiveSettings,
+                importedFonts = vm.importedFonts,
+                onDismiss = { showSettings = false },
+                onFontSize = { v -> vm.updateMarkdownSetting { it.setMarkdownFontSize(v) } },
+                onLineHeight = {},
+                onMargin = {},
+                onFontFamily = { v -> vm.updateMarkdownSetting { it.setMarkdownBuiltinFont(v) } },
+                onReadMode = {},
+                onPaper = { v -> vm.updateMarkdownSetting { it.setMarkdownPaper(v) } },
+                onJustify = {},
+                onKeepAwake = { v -> vm.updateSetting { it.setKeepAwake(v) } },
+                onSelectFont = { name -> vm.selectMarkdownFont(name) },
+                onImportFont = { uri, cb -> vm.importFont(uri, cb) },
+                onDeleteFont = { name -> vm.deleteFont(name) },
+                showReadMode = false,
+                showLineHeight = false,
+                showMargin = false,
+                showJustify = false,
+            )
+            else -> ReaderSettingsSheet(
+                settings = settings,
+                importedFonts = vm.importedFonts,
+                onDismiss = { showSettings = false },
+                onFontSize = { v -> vm.updateSetting { it.setFontSize(v) } },
+                onLineHeight = { v -> vm.updateSetting { it.setLineHeight(v) } },
+                onMargin = { v -> vm.updateSetting { it.setMargin(v) } },
+                onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
+                onReadMode = { v -> vm.updateSetting { it.setReadMode(v) } },
+                onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
+                onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
+                onKeepAwake = { v -> vm.updateSetting { it.setKeepAwake(v) } },
+                onSelectFont = { name -> vm.selectFont(name) },
+                onImportFont = { uri, cb -> vm.importFont(uri, cb) },
+                onDeleteFont = { name -> vm.deleteFont(name) },
+            )
+        }
     }
 }
 
