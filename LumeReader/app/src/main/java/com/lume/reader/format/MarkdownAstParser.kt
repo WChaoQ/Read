@@ -86,10 +86,18 @@ object MarkdownAstParser {
                 }
                 is Paragraph -> {
                     val plain = plainText(node).trim()
-                    if (plain.isNotEmpty()) {
-                        val math = plain.startsWith("$$") && plain.endsWith("$$") && plain.length > 4
+                    val onlyImage = node.firstChild as? Image
+                    if (onlyImage != null && onlyImage.next == null) {
+                        out += Block(
+                            BlockKind.IMAGE,
+                            AnnotatedString(plain),
+                            imagePath = onlyImage.destination,
+                            imageRatio = 0.72f,
+                        )
+                    } else if (plain.isNotEmpty()) {
+                        val math = plain.startsWith("$") && plain.endsWith("$") && plain.length > 4
                         out += if (math) {
-                            Block(BlockKind.CODE, AnnotatedString(plain.removePrefix("$$").removeSuffix("$$").trim()), codeLang = "math")
+                            Block(BlockKind.CODE, AnnotatedString(plain.removePrefix("$").removeSuffix("$").trim()), codeLang = "math")
                         } else {
                             Block(if (quote) BlockKind.QUOTE else BlockKind.PARAGRAPH, inline(node))
                         }
