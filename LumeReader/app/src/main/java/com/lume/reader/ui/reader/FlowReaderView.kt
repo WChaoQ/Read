@@ -462,7 +462,14 @@ private fun ContinuousReader(
         val page = target.coerceIn(0, last)
         val item = bridgeCount.let { carryPages.sumOf { it.slices.size } } +
             pages.take(page).sumOf { it.slices.size }
-        if (item in slices.indices) listState.scrollToItem(item)
+        if (item in slices.indices) {
+            listState.scrollToItem(item)
+            if (targetScrollFraction > 0f) {
+                withFrameNanos { }
+                val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
+                if (height > 0) listState.scrollToItem(item, (height * targetScrollFraction.coerceIn(0f, 0.95f)).roundToInt())
+            }
+        }
         onTargetConsumed()
     }
     LaunchedEffect(listState, slices) {
@@ -482,7 +489,14 @@ private fun ContinuousReader(
             onScrollSample(slice?.blockIndex ?: -1, slice?.start ?: 0, fraction)
         }
     }
-    LazyColumn(state = listState, modifier = modifier.fillMaxSize()) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize().pointerInput(Unit) {
+            detectTapGestures { offset ->
+                onTap((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f))
+            }
+        },
+    ) {
         items(count = slices.size, key = { it }) { index ->
             val entry = slices[index]
             val block = entry.first.getOrNull(entry.second.blockIndex)
