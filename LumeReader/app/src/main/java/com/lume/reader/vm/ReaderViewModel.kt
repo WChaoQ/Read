@@ -178,6 +178,7 @@ class ReaderViewModel(
     @Volatile private var lastAnchorOffset = 0
     @Volatile private var lastScrollFraction = 0f
 
+    private var loadJob: Job? = null
     private var persistJob: Job? = null
     /** 最近一次落盘的完整位置键，只有值完全相同才跳过写盘。 */
     private var lastPersistedKey: ProgressKey? = null
@@ -195,7 +196,7 @@ class ReaderViewModel(
         }
         viewModelScope.launch { markdownSettingsFlow() }
         viewModelScope.launch { pdfSettingsFlow() }
-        viewModelScope.launch { load() }
+        loadJob = viewModelScope.launch { load() }
     }
 
     private suspend fun markdownSettingsFlow() {
@@ -505,6 +506,15 @@ class ReaderViewModel(
      * 此时的定位请求（seekRequest）早已被消费，需要重新下发。
      */
     fun ensureRestore() {
+        // ReaderViewModel is Activity-scoped and may be reused after leaving a book.
+        // A released session is reopened lazily instead of retaining one ZIP/PDF handle per book.
+        if (state.book == null) {
+            if (!state.loading && loadJob?.isActive != true) {
+                state = ReaderState(loading = true)
+                loadJob = viewModelScope.launch { load() }
+            }
+            return
+        }
         if (state.loading || state.error != null) return
         when (state.kind) {
             ReaderKind.TEXT -> {
@@ -738,19 +748,44 @@ class ReaderViewModel(
         viewModelScope.launch { block(settingsRepo) }
     }
 
-    override fun onCleared() {
-        // Stop chapter parsing, prefetch and delayed persistence before releasing format handles.
-        // EpubBook/ZipChannel also reject late reads from already-dispatched IO work.
+    /**
+     * Release a book when the reader screen is left. ViewModels are retained by the Activity,
+     * so onCleared() alone is too late when users open several different books in one session.
+     * Progress must be persisted by the caller before invoking this method.
+     */
+    fun releaseSession() {
+        loadJob?.cancel()
         chapterJob?.cancel()
         prefetchJob?.cancel()
         persistJob?.cancel()
+        loadJob = null
         chapterJob = null
         prefetchJob = null
         persistJob = null
+
         runCatching { epub?.close() }
         runCatching { pdf?.close() }
         epub = null
         pdf = null
+
+        doc = RichDoc()
+        seekRequest = null
+        anchorRequest = null
+        pendingRestoreChapter = -1
+        pendingRestoreRatio = 0f
+        pendingRestoreAnchorBlock = -1
+        pendingRestoreAnchorOffset = 0
+        pendingRestoreScrollFraction = 0f
+        lastChapterRatio = 0f
+        lastAnchorBlock = -1
+        lastAnchorOffset = 0
+        lastScrollFraction = 0f
+        lastPersistedKey = null
+        state = ReaderState(loading = false)
+    }
+
+    override fun onCleared() {
+        releaseSession()
         super.onCleared()
     }
 }
