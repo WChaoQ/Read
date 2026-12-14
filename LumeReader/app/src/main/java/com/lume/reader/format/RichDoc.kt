@@ -32,6 +32,8 @@ data class RichDoc(
     val toc: List<TocItem> = emptyList(),
     val title: String? = null,
     val words: Int = 0,
+    /** 原始 Markdown：供完整 HTML/SVG 渲染器使用；非 Markdown 文档为空。 */
+    val rawMarkdown: String? = null,
 ) {
     val isEmpty: Boolean get() = blocks.isEmpty()
 }
