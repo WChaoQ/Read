@@ -610,9 +610,12 @@ private fun BlockView(
     when (block.kind) {
         BlockKind.IMAGE -> {
             val path = block.imagePath.orEmpty()
+            val rawSvg = block.rawContent
             val targetWidth = (pageWidthPx - with(density) { (style.insetLeft(block) + style.insetRight(block)).toPx() }).toInt()
-            val bitmap by produceState<Bitmap?>(initialValue = null, path, targetWidth) {
-                value = withContext(Dispatchers.IO) { imageLoader(path, targetWidth) }
+            val bitmap by produceState<Bitmap?>(initialValue = null, path, rawSvg, targetWidth) {
+                value = withContext(Dispatchers.IO) {
+                    if (rawSvg != null) decodeInlineSvg(rawSvg, targetWidth) else imageLoader(path, targetWidth)
+                }
             }
             val heightPx = Paginator.imageHeight(pageWidthPx.toFloat(), pageHeightPx, block.imageRatio)
             Box(
@@ -834,6 +837,31 @@ private fun TableBlockView(block: Block, style: ReaderStyle, density: Density, p
         }
     }
 }
+
+
+/** Render embedded Markdown SVG locally; scripts and external references are not executed. */
+private fun decodeInlineSvg(source: String, maxWidth: Int): Bitmap? = runCatching {
+    val svg = SVG.getFromString(source)
+    val viewBox = svg.documentViewBox
+    val sourceWidth = (svg.documentWidth.takeIf { it.isFinite() && it > 0f }
+        ?: viewBox?.width()?.takeIf { it > 0f } ?: 512f)
+    val sourceHeight = (svg.documentHeight.takeIf { it.isFinite() && it > 0f }
+        ?: viewBox?.height()?.takeIf { it > 0f } ?: 360f)
+    val scale = (maxWidth.coerceAtLeast(1) / sourceWidth).coerceAtMost(1f)
+    val width = (sourceWidth * scale).toInt().coerceIn(1, 4096)
+    val height = (sourceHeight * scale).toInt().coerceIn(1, 4096)
+    require(width.toLong() * height <= 6_000_000L)
+    Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+        try {
+            svg.setDocumentWidth(width.toFloat())
+            svg.setDocumentHeight(height.toFloat())
+            svg.renderToCanvas(Canvas(bitmap))
+        } catch (error: Throwable) {
+            bitmap.recycle()
+            throw error
+        }
+    }
+}.getOrNull()
 
 /**
  * EPUB 图片按需解码。按「路径 + 目标宽度分档」缓存：横竖屏切换或边距变化后
