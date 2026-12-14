@@ -7,7 +7,7 @@ import org.junit.Test
 class MathParserTest {
     @Test
     fun extractsDollarDisplayMath() {
-        assertEquals("x^2 + y^2", MathParser.extractDisplay("$$x^2 + y^2$$"))
+        assertEquals("x^2 + y^2", MathParser.extractDisplay("\$\$x^2 + y^2\$\$"))
     }
 
     @Test
@@ -17,7 +17,7 @@ class MathParserTest {
 
     @Test
     fun rendersInlineSuperscriptAndGreekSymbols() {
-        assertEquals("E = mc² + α", MathParser.renderInline("E = $mc^2$ + $\\alpha$"))
+        assertEquals("E = mc² + α", MathParser.renderInline("E = \$mc^2\$ + \$\\alpha\$"))
     }
 
     @Test
@@ -29,6 +29,6 @@ class MathParserTest {
     @Test
     fun leavesOrdinaryMarkdownTextUnchanged() {
         assertEquals("plain text", MathParser.renderInline("plain text"))
-        assertNotNull(MathParser.extractDisplay("$$x$$"))
+        assertNotNull(MathParser.extractDisplay("\$\$x\$\$"))
     }
 }
