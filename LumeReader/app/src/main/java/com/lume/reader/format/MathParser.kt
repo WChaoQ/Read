@@ -58,7 +58,7 @@ object MathParser {
                 value.substring(2, value.length - 2).trim()
             else -> Regex(
                 """\\begin\{(equation|align|aligned|gather|gathered|multline|cases)\}([\s\S]*?)\\end\{\1\}"""
-            ).find(value)?.groupValues?.getOrNull(2)?.trim()
+            ).find(value)?.value?.trim()
         }
     }
 
@@ -104,7 +104,7 @@ object MathParser {
             }.joinToString("\n")
         }
         val aligned = Regex(
-            """\\begin\{(aligned|align|alignedat|gathered|gather|multline|cases)\}([\s\S]*?)\\end\{\1\}"""
+            """\\begin\{(equation|aligned|align|alignedat|gathered|gather|multline|cases)\}([\s\S]*?)\\end\{\1\}"""
         )
         value = aligned.replace(value) { match ->
             val environment = match.groupValues[1]
