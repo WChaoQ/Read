@@ -1,6 +1,5 @@
 package com.lume.reader.format
 
-import android.net.Uri
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -22,8 +21,6 @@ import org.commonmark.node.Emphasis
 import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.HardLineBreak
 import org.commonmark.node.Heading
-import org.commonmark.node.HtmlBlock
-import org.commonmark.node.HtmlInline
 import org.commonmark.node.Image
 import org.commonmark.node.IndentedCodeBlock
 import org.commonmark.node.Link
@@ -94,8 +91,11 @@ object MarkdownAstParser {
                     val plain = plainText(node).trim()
                     val svg = svgAssets[plain]
                     val onlyImage = node.firstChild as? Image
+                    val displayMath = MathParser.extractDisplay(plain)
                     if (svg != null) {
                         out += Block(BlockKind.IMAGE, rawContent = svg, imageRatio = svgRatio(svg))
+                    } else if (displayMath != null) {
+                        out += Block(BlockKind.MATH, AnnotatedString(MathParser.render(displayMath)))
                     } else if (onlyImage != null && onlyImage.next == null) {
                         out += Block(
                             BlockKind.IMAGE,
@@ -113,15 +113,20 @@ object MarkdownAstParser {
                     }
                 }
                 is FencedCodeBlock -> {
-                    val lang = node.info?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
-                    out += Block(BlockKind.CODE, AnnotatedString(node.literal.orEmpty().trimEnd()), codeLang = lang)
+                    val lang = node.info?.trim()?.substringBefore(' ')?.lowercase()?.takeIf { it.isNotBlank() }
+                    val body = node.literal.orEmpty().trimEnd()
+                    when (lang) {
+                        "math", "latex", "tex" -> out += Block(BlockKind.MATH, AnnotatedString(MathParser.render(body)))
+                        "svg" -> out += Block(BlockKind.IMAGE, rawContent = body, imageRatio = svgRatio(body))
+                        else -> out += Block(BlockKind.CODE, AnnotatedString(body), codeLang = lang)
+                    }
                 }
                 is IndentedCodeBlock -> {
                     out += Block(BlockKind.CODE, AnnotatedString(node.literal.orEmpty().trimEnd()), codeLang = null)
                 }
                 is BlockQuote -> appendBlocks(node, out, toc, svgAssets, nextHeading, quote = true)
                 is ThematicBreak -> out += Block(BlockKind.RULE)
-                is HtmlBlock -> appendHtml(node.literal.orEmpty(), out)
+                is HtmlBlock -> Unit // Raw HTML is intentionally unsupported.
                 else -> when (node.javaClass.simpleName) {
                     "BulletList", "OrderedList" -> appendList(node, out, toc, nextHeading, 0)
                     "TableBlock" -> appendTable(node, out)
@@ -216,44 +221,12 @@ object MarkdownAstParser {
         }
     }
 
-    private fun extractEmbeddedSvg(source: String, assets: MutableMap<String, String>): String {
-        var prepared = Regex("""(?is)<svg\b.*?</svg\s*>""").replace(source) { match ->
+    private fun extractEmbeddedSvg(source: String, assets: MutableMap<String, String>): String =
+        Regex("""(?is)<svg\b.*?</svg\s*>""").replace(source) { match ->
             val marker = "LUME_NATIVE_SVG_" + assets.size
             assets[marker] = match.value
             "\n\n$marker\n\n"
         }
-        val dataImage = Regex("""(?is)<img\b[^>]*src=["']data:image/svg\+xml;utf8,([^"']+)["'][^>]*>""")
-        prepared = dataImage.replace(prepared) { match ->
-            val marker = "LUME_NATIVE_SVG_" + assets.size
-            val decoded = runCatching { Uri.decode(match.groupValues[1]) }.getOrNull()
-            if (decoded != null && decoded.contains("<svg", ignoreCase = true)) {
-                assets[marker] = decoded
-                "\n\n$marker\n\n"
-            } else match.value
-        }
-        return prepared
-    }
-
-    private fun appendHtml(source: String, out: MutableList<Block>) {
-        val value = source.trim()
-        if (value.isEmpty()) return
-        val text = value
-            .replace(Regex("""(?i)<br\s*/?>"""), "\n")
-            .replace(Regex("""(?i)</p\s*>"""), "\n")
-            .replace(Regex("""(?i)<li\b[^>]*>"""), "• ")
-            .replace(Regex("""(?s)<!--.*?-->"""), "")
-            .replace(Regex("""<[^>]+>"""), "")
-            .replace("&nbsp;", " ")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .trim()
-        if (text.isNotBlank()) {
-            val details = value.contains("<details", ignoreCase = true)
-            out += Block(if (details) BlockKind.QUOTE else BlockKind.PARAGRAPH, AnnotatedString(text))
-        }
-    }
 
     private fun svgRatio(svg: String): Float {
         val viewBox = Regex("""viewBox=["']\s*[-\d.]+[ ,]+[-\d.]+[ ,]+([\d.]+)[ ,]+([\d.]+)""", RegexOption.IGNORE_CASE)
@@ -273,7 +246,7 @@ object MarkdownAstParser {
         var child = parent.firstChild
         while (child != null) {
             when (child) {
-                is Text -> appendTextWithHighlight(out, child.literal.orEmpty())
+                is Text -> appendTextWithHighlight(out, MathParser.renderInline(child.literal.orEmpty()))
                 is Code -> {
                     out.pushStyle(SpanStyle(fontFamily = FontFamily.Monospace))
                     out.append(child.literal.orEmpty())
@@ -295,7 +268,7 @@ object MarkdownAstParser {
                     out.append("▧ $alt")
                 }
                 is SoftLineBreak, is HardLineBreak -> out.append('\n')
-                is HtmlInline -> out.append(child.literal.orEmpty().replace(Regex("<[^>]*>"), ""))
+                is HtmlInline -> Unit // Raw inline HTML is intentionally ignored.
                 else -> when (child.javaClass.simpleName) {
                     "Strikethrough" -> styled(out, SpanStyle(textDecoration = TextDecoration.LineThrough)) {
                         appendInlineChildren(child, out)
@@ -340,7 +313,7 @@ object MarkdownAstParser {
             when (current) {
                 is Text -> append(current.literal.orEmpty())
                 is Code -> append(current.literal.orEmpty())
-                is HtmlInline -> append(current.literal.orEmpty().replace(Regex("<[^>]*>"), ""))
+                is HtmlInline -> Unit // Raw inline HTML is intentionally ignored.
                 is SoftLineBreak, is HardLineBreak -> append(' ')
                 else -> {
                     var child = current.firstChild
