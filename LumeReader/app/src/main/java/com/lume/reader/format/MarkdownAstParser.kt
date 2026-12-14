@@ -196,12 +196,13 @@ object MarkdownAstParser {
             out += Block(BlockKind.MATH, AnnotatedString(MathParser.render(it)), level = level)
             return
         }
-        val text = StringBuilder()
+        var text = AnnotatedString.Builder()
         fun flushText() {
-            if (text.isNotEmpty()) {
-                out += Block(if (quote) BlockKind.QUOTE else BlockKind.PARAGRAPH, AnnotatedString(text.toString()), level = level)
-                text.setLength(0)
+            val annotated = text.toAnnotatedString()
+            if (annotated.length > 0) {
+                out += Block(if (quote) BlockKind.QUOTE else BlockKind.PARAGRAPH, annotated, level = level)
             }
+            text = AnnotatedString.Builder()
         }
         var child = paragraph.firstChild
         while (child != null) {
