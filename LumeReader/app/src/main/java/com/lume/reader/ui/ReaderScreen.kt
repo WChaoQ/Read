@@ -79,6 +79,7 @@ import com.lume.reader.ui.reader.EpubImageCache
 import com.lume.reader.ui.reader.NativeReaderView
 import com.lume.reader.ui.reader.Page
 import com.lume.reader.ui.reader.PdfReaderView
+import com.lume.reader.ui.reader.MarkdownReaderView
 import com.lume.reader.ui.reader.ReaderStyle
 import com.lume.reader.format.Block
 import com.lume.reader.ui.reader.findPageByAnchor
@@ -270,25 +271,41 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             }
 
             else -> {
-                TextReader(
-                    blocks = vm.doc.blocks,
-                    style = style,
-                    vertical = isMarkdown || settings.readMode == 1,
-                    seek = vm.seekRequest,
-                    anchor = vm.anchorRequest,
-                    onSeekConsumed = onSeekConsumed,
-                    onAnchorConsumed = onAnchorConsumed,
-                    onPosition = onPosition,
-                    onScrollSample = onScrollSample,
-                    onTapCenter = onToggleChrome,
-                    hasPrev = state.kind == ReaderKind.EPUB && state.chapterIndex > 0,
-                    hasNext = state.kind == ReaderKind.EPUB && state.chapterIndex < state.chapterCount - 1,
-                    onFlipPastStart = onFlipStart,
-                    onFlipPastEnd = onFlipEnd,
-                    imageLoader = imageLoader,
-                    marginPxDp = if (isMarkdown) 0 else settings.margin,
-                    topInset = stableTop,
-                )
+                if (isMarkdown) {
+                    MarkdownReaderView(
+                        blocks = vm.doc.blocks,
+                        style = style,
+                        seek = vm.seekRequest,
+                        anchor = vm.anchorRequest,
+                        onSeekConsumed = onSeekConsumed,
+                        onAnchorConsumed = onAnchorConsumed,
+                        onPosition = onPosition,
+                        onScrollSample = onScrollSample,
+                        onTapCenter = onToggleChrome,
+                        imageLoader = imageLoader,
+                        topInset = stableTop,
+                    )
+                } else {
+                    TextReader(
+                        blocks = vm.doc.blocks,
+                        style = style,
+                        vertical = settings.readMode == 1,
+                        seek = vm.seekRequest,
+                        anchor = vm.anchorRequest,
+                        onSeekConsumed = onSeekConsumed,
+                        onAnchorConsumed = onAnchorConsumed,
+                        onPosition = onPosition,
+                        onScrollSample = onScrollSample,
+                        onTapCenter = onToggleChrome,
+                        hasPrev = state.kind == ReaderKind.EPUB && state.chapterIndex > 0,
+                        hasNext = state.kind == ReaderKind.EPUB && state.chapterIndex < state.chapterCount - 1,
+                        onFlipPastStart = onFlipStart,
+                        onFlipPastEnd = onFlipEnd,
+                        imageLoader = imageLoader,
+                        marginPxDp = settings.margin,
+                        topInset = stableTop,
+                    )
+                }
             }
         }
 
