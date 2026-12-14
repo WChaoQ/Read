@@ -76,7 +76,6 @@ import com.lume.reader.ui.components.JumpPanel
 import com.lume.reader.ui.components.TopProgressRow
 import com.lume.reader.ui.reader.ChapterBridge
 import com.lume.reader.ui.reader.EpubImageCache
-import com.lume.reader.ui.reader.MarkdownWebReader
 import com.lume.reader.ui.reader.NativeReaderView
 import com.lume.reader.ui.reader.Page
 import com.lume.reader.ui.reader.PdfReaderView
@@ -255,7 +254,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             else -> {
                 TextReader(
                     blocks = vm.doc.blocks,
-                    markdownSource = if (state.book?.type == BookFormat.MD) vm.doc.rawMarkdown else null,
                     style = style,
                     vertical = settings.readMode == 1,
                     seek = vm.seekRequest,
@@ -477,7 +475,6 @@ private class RelayoutMemo {
 @Composable
 private fun TextReader(
     blocks: List<Block>,
-    markdownSource: String?,
     style: ReaderStyle,
     vertical: Boolean,
     seek: SeekTarget?,
@@ -505,17 +502,6 @@ private fun TextReader(
     val relayout = remember { RelayoutMemo() }
     val flipRef = remember { FlipRef() }
     val bridgeHolder = remember { BridgeHolder() }
-
-    // Markdown 连续模式使用完整 HTML/SVG 引擎；翻页模式仍使用原生分页器。
-    if (vertical && markdownSource != null) {
-        MarkdownWebReader(
-            source = markdownSource,
-            style = style,
-            onPosition = onPosition,
-            modifier = Modifier.fillMaxSize().padding(top = topInset).padding(vertical = 10.dp),
-        )
-        return
-    }
 
     // topInset 是冻结后的系统栏高度，呼出/隐藏菜单时排版区域保持不变
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = topInset)) {
