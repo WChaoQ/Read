@@ -105,12 +105,15 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             fontFamily = markdownSettings.fontFamily,
             customFont = markdownSettings.customFont,
             paper = markdownSettings.paper,
+            lineHeight = 1.75f,
+            justify = true,
             margin = 0,
             readMode = 1,
         ) else settings
     }
     val systemDark = isSystemInDarkTheme()
-    val paper = remember(effectiveSettings.paper, systemDark) { Paper.of(effectiveSettings, systemDark) }
+    val paperSettings = if (state.kind == ReaderKind.PDF) com.lume.reader.data.ReaderSettings() else effectiveSettings
+    val paper = remember(paperSettings.paper, systemDark, state.kind) { Paper.of(paperSettings, systemDark) }
     val paperColor = remember(paper.bg) { Color(AndroidColor.parseColor(paper.bg)) }
     val inkColor = remember(paper.fg) { Color(AndroidColor.parseColor(paper.fg)) }
     val accentColor = remember(paper.accent) { Color(AndroidColor.parseColor(paper.accent)) }
@@ -379,7 +382,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                     muted = mutedColor,
                     accent = accentColor,
                     expanded = jumpOpen,
-                    continuous = isMarkdown || settings.readMode == 1,
+                    continuous = if (state.kind == ReaderKind.PDF) vm.pdfSettings.scrollDirection == 1 else isMarkdown || settings.readMode == 1,
                     onClick = { chrome = true; jumpOpen = true },
                 )
             }
