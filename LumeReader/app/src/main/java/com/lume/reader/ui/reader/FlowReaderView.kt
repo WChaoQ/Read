@@ -105,7 +105,8 @@ data class PagesState(
  * 衔接页自带上一章的 blocks，与新章页面互不干扰。
  */
 data class ChapterBridge(
-    val pages: List<Page>,
+    /** Source-block slices visible at the old chapter tail; no synthetic pagination objects. */
+    val slices: List<Slice>,
     val blocks: List<Block>,
     val offsetPx: Int,
 )
@@ -139,8 +140,9 @@ fun rememberPages(
 
     LaunchedEffect(blocks, style, widthPx, heightPx, enabled) {
         if (!enabled) {
-            val blockPages = blocks.indices.map { Page(listOf(Slice(it, 0, 0))) }
-            state.value = PagesState(blocks, blockPages, true, chapterId.intValue)
+            // Continuous mode renders source blocks directly in LazyColumn. A single sentinel
+            // keeps the shared reader contract non-empty without allocating Page/Slice per block.
+            state.value = PagesState(blocks, listOf(Page(emptyList())), true, chapterId.intValue)
             return@LaunchedEffect
         }
         if (blocks.isEmpty() || widthPx <= 0 || heightPx <= 0) {
@@ -223,7 +225,7 @@ fun NativeReaderView(
     // 估算单项高度（页面 + 分割线），把持久化的滚动比例还原成像素偏移；
     // 用比例而非像素存档，横竖屏 / 字号变化后仍落在同一处。
     val itemHeightPx = pageHeightPx + with(density) { 23.dp.toPx() }.roundToInt()
-    val carrySliceCount = bridge?.pages.orEmpty().sumOf { it.slices.size }
+    val carrySliceCount = bridge?.slices?.size ?: 0
     // ContinuousReader has exactly one LazyColumn item per source block.
     // Never derive its index by summing slices from a paginated snapshot.
     val initialListIndex = if (vertical) {
@@ -242,11 +244,11 @@ fun NativeReaderView(
     // 触发续翻的这一刻，pages/blocks 仍完整属于旧章：截取屏幕上可见的末尾几页，
     // 连同首个可见项的滚动偏移一起交给新章列表，替换前后画面完全一致。
     fun captureBridge(): ChapterBridge? {
-        if (!vertical) return null
-        val carryCount = bridge?.pages.orEmpty().sumOf { it.slices.size }
-        val firstPage = (listState.firstVisibleItemIndex - carryCount)
-            .coerceIn(0, pages.lastIndex.coerceAtLeast(0))
-        val carry = pages.subList(firstPage, pages.size)
+        if (!vertical || blocks.isEmpty()) return null
+        val carryCount = bridge?.slices?.size ?: 0
+        val firstBlock = (listState.firstVisibleItemIndex - carryCount)
+            .coerceIn(0, blocks.lastIndex)
+        val carry = (firstBlock..blocks.lastIndex).map { Slice(it, 0, 0) }
         if (carry.isEmpty()) return null
         return ChapterBridge(carry, blocks, listState.firstVisibleItemScrollOffset.coerceAtLeast(0))
     }
@@ -266,7 +268,6 @@ fun NativeReaderView(
         val readerModifier = modifier.nestedScroll(handler)
         if (vertical) {
             ContinuousReader(
-                pages = pages,
                 blocks = blocks,
                 style = style,
                 pageHeightPx = pageHeightPx,
@@ -426,7 +427,6 @@ private fun PagerReader(
 /** 上下连续滚动模式：LazyColumn 逐页排列，页与页之间一条淡分割线。 */
 @Composable
 private fun ContinuousReader(
-    pages: List<Page>,
     blocks: List<Block>,
     style: ReaderStyle,
     pageHeightPx: Int,
@@ -445,29 +445,34 @@ private fun ContinuousReader(
     modifier: Modifier,
 ) {
     val last = blocks.lastIndex.coerceAtLeast(0)
-    val carryPages = bridge?.pages.orEmpty()
+    val carrySlices = bridge?.slices.orEmpty()
     val carryBlocks = bridge?.blocks.orEmpty()
-    val carryEntries = remember(carryPages, carryBlocks) {
+    val carryEntries = remember(carrySlices, carryBlocks) {
         buildList {
-            carryPages.forEach { page ->
-                page.slices.forEach { slice ->
-                    val block = carryBlocks.getOrNull(slice.blockIndex) ?: return@forEach
-                    add(FlowEntry(carryBlocks, slice, "carry:\${slice.blockIndex}:\${slice.start}", block.kind))
+            carrySlices.forEach { slice ->
+                val block = carryBlocks.getOrNull(slice.blockIndex)
+                if (block != null) {
+                    add(FlowEntry(carryBlocks, slice, "carry:${slice.blockIndex}:${slice.start}", block.kind))
                 }
             }
         }
     }
-    val entries = remember(carryEntries, blocks) {
-        carryEntries + blocks.mapIndexed { index, block ->
-            FlowEntry(blocks, Slice(index, 0, 0), "block:$index", block.kind)
-        }
-    }
     val carryCount = carryEntries.size
+    val itemCount = carryCount + blocks.size
+
+    // Resolve only the item requested by LazyColumn. Avoid a second FlowEntry for every block.
+    fun entryAt(index: Int): FlowEntry? {
+        if (index !in 0 until itemCount) return null
+        if (index < carryCount) return carryEntries[index]
+        val blockIndex = index - carryCount
+        val block = blocks.getOrNull(blockIndex) ?: return null
+        return FlowEntry(blocks, Slice(blockIndex, 0, 0), "block:$blockIndex", block.kind)
+    }
 
     LaunchedEffect(targetPage, blocks, carryCount, targetScrollFraction) {
         val target = targetPage ?: return@LaunchedEffect
         val itemIndex = carryCount + target.coerceIn(0, last)
-        if (itemIndex in entries.indices) {
+        if (itemIndex in 0 until itemCount) {
             listState.scrollToItem(itemIndex)
             if (targetScrollFraction > 0f) {
                 withFrameNanos { }
@@ -484,14 +489,14 @@ private fun ContinuousReader(
         }
     }
 
-    LaunchedEffect(listState, entries) {
+    LaunchedEffect(listState, itemCount, carryCount) {
         snapshotFlow {
             val item = listState.firstVisibleItemIndex
             val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
             val fraction = if (height > 0) (listState.firstVisibleItemScrollOffset.toFloat() / height).coerceIn(0f, 0.98f) else 0f
             item to fraction
         }.collect { (item, fraction) ->
-            val entry = entries.getOrNull(item)
+            val entry = entryAt(item)
             onScrollSample(entry?.slice?.blockIndex ?: -1, entry?.slice?.start ?: 0, fraction)
         }
     }
@@ -506,13 +511,19 @@ private fun ContinuousReader(
         },
     ) {
         items(
-            count = entries.size,
-            key = { index -> entries[index].key },
-            contentType = { index -> entries[index].kind },
+            count = itemCount,
+            key = { index ->
+                if (index < carryCount) carryEntries[index].key
+                else "block:${index - carryCount}"
+            },
+            contentType = { index ->
+                if (index < carryCount) carryEntries[index].kind
+                else blocks[index - carryCount].kind
+            },
         ) { index ->
-            val entry = entries[index]
-            val block = entry.blocks.getOrNull(entry.slice.blockIndex)
-            if (block != null) {
+            val entry = entryAt(index)
+            val block = entry?.blocks?.getOrNull(entry.slice.blockIndex)
+            if (entry != null && block != null) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = horizontalMargin)) {
                     Spacer(Modifier.height(style.spaceBefore(block)))
                     BlockView(
@@ -526,6 +537,7 @@ private fun ContinuousReader(
                     )
                 }
             }
+        }
         }
     }
 }
