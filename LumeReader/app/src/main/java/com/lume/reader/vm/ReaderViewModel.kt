@@ -598,7 +598,19 @@ class ReaderViewModel(
         seekTo(JumpMath.numberToRatio(number, JumpMath.total(s), s.kind), animated = false)
     }
 
-    fun imageBytes(path: String): ByteArray? = runCatching { epub?.readImage(path) }.getOrNull()
+    fun imageBytes(path: String): ByteArray? {
+        // Markdown 支持内嵌 SVG data URI；限制编码长度，避免超大字符串导致额外内存峰值。
+        val prefix = "data:image/svg+xml;base64,"
+        if (path.startsWith(prefix, ignoreCase = true)) {
+            val encoded = path.substring(prefix.length)
+            if (encoded.length > 44 * 1024 * 1024) return null
+            return runCatching {
+                android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                    .takeIf { it.size <= 32 * 1024 * 1024 }
+            }.getOrNull()
+        }
+        return runCatching { epub?.readImage(path) }.getOrNull()
+    }
 
     private fun progressKey(s: ReaderState, chapterRatio: Float) = ProgressKey(
         s.progress, s.chapterIndex, chapterRatio, s.pageIndex, s.totalPages,

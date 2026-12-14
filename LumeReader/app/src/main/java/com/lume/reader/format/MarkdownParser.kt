@@ -113,6 +113,30 @@ object MarkdownParser {
                         addCode(body.toString().trimEnd(), null)
                     }
 
+                    line.isNotBlank() && i + 1 < lines.size && isSetextHeading(lines[i + 1]) -> {
+                        val level = if (lines[i + 1].trimStart().startsWith("=")) 1 else 2
+                        val id = "h${++seq}"
+                        blocks += Block(
+                            BlockKind.HEADING,
+                            inline(line.trim(), if (level == 1) FontWeight.SemiBold else FontWeight.Medium),
+                            level = level,
+                            anchor = id,
+                        )
+                        toc += TocItem(title = line.trim(), level = level, anchor = id)
+                        i += 2
+                    }
+
+                    line.startsWith("$") -> {
+                        val body = StringBuilder()
+                        i++
+                        while (i < lines.size && !lines[i].trimStart().startsWith("$")) {
+                            body.appendLine(lines[i])
+                            i++
+                        }
+                        if (i < lines.size) i++
+                        addCode(body.toString().trimEnd(), "math")
+                    }
+
                     line.startsWith("#") && line.takeWhile { it == '#' }.length in 1..6 ->
                         {
                             val level = line.takeWhile { it == '#' }.length
@@ -152,6 +176,16 @@ object MarkdownParser {
                                 b.copy(kind = BlockKind.QUOTE, level = 0, marker = b.marker)
                             } else b
                         }
+                    }
+
+                    line.isNotBlank() && image.matchEntire(line.trim()) != null -> {
+                        val match = image.matchEntire(line.trim())!!
+                        blocks += Block(
+                            BlockKind.IMAGE,
+                            AnnotatedString(match.groupValues[1]),
+                            imagePath = match.groupValues[2],
+                        )
+                        i++
                     }
 
                     isHr(line) -> {
@@ -493,6 +527,8 @@ object MarkdownParser {
     private fun isBlockStart(line: String): Boolean =
         isFence(line) || line.startsWith("#") || line.startsWith(">") || isHr(line) ||
             isListItem(line) || line.trim().takeWhile { it == '#' }.length in 1..6
+
+    private fun isSetextHeading(line: String): Boolean = line.trim().let { it.isNotEmpty() && (it.all { c -> c == '=' } || it.all { c -> c == '-' }) }
 
     private fun isFence(line: String): Boolean {
         val t = line.trimStart()
