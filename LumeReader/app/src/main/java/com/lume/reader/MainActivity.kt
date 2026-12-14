@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lume.reader.ui.LibraryScreen
 import com.lume.reader.ui.ReaderScreen
+import com.lume.reader.ui.SettingsScreen
 import com.lume.reader.ui.theme.LumeTheme
 import com.lume.reader.vm.LibraryViewModel
 import com.lume.reader.vm.ReaderViewModel
@@ -90,7 +91,9 @@ private fun LumeRoot(
     onIncomingConsumed: () -> Unit,
 ) {
     var openBookId by rememberSaveable { mutableStateOf<String?>(null) }
-    val books by libraryVm.books.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val booksState by libraryVm.books.collectAsStateWithLifecycle()
+    val books = booksState.orEmpty()
     val settings by libraryVm.settings.collectAsStateWithLifecycle()
 
     LaunchedEffect(incoming) {
@@ -118,7 +121,7 @@ private fun LumeRoot(
             onSetLibraryView = libraryVm::setLibraryView,
             onThemeMode = libraryVm::setThemeMode,
             onDynamicColor = libraryVm::setDynamicColor,
-            onSeed = libraryVm::setSeed,
+            onSeed = libraryVm::setSeed,\n            onSettings = { showSettings = true },
         )
     } else {
         val readerVm: ReaderViewModel = viewModel(

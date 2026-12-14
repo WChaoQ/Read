@@ -17,8 +17,8 @@ android {
         applicationId = "com.lume.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "1.9.0"
+        versionCode = 30
+        versionName = "1.10.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -62,6 +62,8 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
+    // AndroidSVG：在本地将 EPUB 中的 SVG 矢量图片按需栅格化，不依赖 WebView。
+    implementation("com.caverock:androidsvg-aar:1.4")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")

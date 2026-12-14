@@ -11,6 +11,7 @@ import com.lume.reader.data.BookFormat
 import com.lume.reader.data.LibraryRepository
 import com.lume.reader.data.ReaderSettings
 import com.lume.reader.data.SettingsRepository
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -20,7 +21,8 @@ class LibraryViewModel(
     private val settingsRepo: SettingsRepository,
 ) : ViewModel() {
 
-    val books = repo.books.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val books = repo.books
+        .map<List<Book>, List<Book>?> { it }\n        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val settings = settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
 

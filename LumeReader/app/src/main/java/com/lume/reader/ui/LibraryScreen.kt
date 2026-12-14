@@ -43,7 +43,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
@@ -217,7 +217,7 @@ fun LibraryScreen(
                     showSearch = !showSearch
                     if (!showSearch) onQueryChange("")
                 },
-                onShowTheme = { showTheme = true },
+                onSettings = onSettings,
                 onToggleView = { onSetLibraryView(if (settings.libraryView == 0) 1 else 0) },
             )
         },
@@ -253,7 +253,7 @@ fun LibraryScreen(
                 if (settings.libraryView == 0) 18.dp else 4.dp
             ),
         ) {
-            if (books.isEmpty()) {
+            if (!libraryLoaded) {\n                item(span = { GridItemSpan(maxLineSpan) }) { LibraryLoading() }\n            } else if (books.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EmptyLibrary(onPickFiles = { filePicker.launch(importMimeTypes) })
                 }
@@ -356,7 +356,7 @@ private fun LibraryTopBar(
     isGrid: Boolean,
     onQueryChange: (String) -> Unit,
     onToggleSearch: () -> Unit,
-    onShowTheme: () -> Unit,
+    onSettings: () -> Unit,
     onToggleView: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -399,8 +399,8 @@ private fun LibraryTopBar(
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(
-                                Icons.Outlined.MoreVert,
-                                contentDescription = "更多",
+                                Icons.Rounded.Settings,
+                                contentDescription = "设置",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
