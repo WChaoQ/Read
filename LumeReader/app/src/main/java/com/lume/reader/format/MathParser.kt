@@ -50,7 +50,7 @@ object MathParser {
     fun extractDisplay(source: String): String? {
         val value = source.trim()
         return when {
-            value.startsWith("$$") && value.endsWith("$$") && value.length > 4 ->
+            value.startsWith("\\$\\$") && value.endsWith("\\$\\$") && value.length > 4 ->
                 value.substring(2, value.length - 2).trim()
             value.startsWith("\\[") && value.endsWith("\\]") ->
                 value.substring(2, value.length - 2).trim()
@@ -139,6 +139,6 @@ object MathParser {
         }
 
         private fun mapScript(value: String, mapping: Map<Char, Char>): String =
-            value.map { mapping[it] ?: it }.joinToString()
+            value.map { mapping[it] ?: it }.joinToString("")
     }
 }
