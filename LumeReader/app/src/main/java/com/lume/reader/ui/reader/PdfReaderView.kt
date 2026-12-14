@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +72,7 @@ fun PdfReaderView(
     /** 高频上报页内滚动比例；PDF 无固定内容锚点，块参数传 -1。 */
     onScrollSample: (Int, Int, Float) -> Unit = { _, _, _ -> },
     onTap: () -> Unit,
+    horizontal: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -109,54 +112,88 @@ fun PdfReaderView(
             initialFirstVisibleItemScrollOffset = initialOffset,
         )
 
-        LaunchedEffect(listState, pdf) {
-            snapshotFlow { listState.firstVisibleItemIndex }
-                .distinctUntilChanged()
-                .collect { onPageChanged(it) }
-        }
-
-        // 高频采样只写普通字段，不触发重组；退出落盘时读取的就是当前页内偏移
-        LaunchedEffect(listState, pdf) {
-            snapshotFlow {
-                val item = listState.firstVisibleItemIndex
-                val h = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
-                if (h > 0) {
-                    (listState.firstVisibleItemScrollOffset.toFloat() / h).coerceIn(0f, 1f)
-                } else 0f
-            }.collect { f -> onScrollSample(-1, 0, f) }
-        }
-
-        LaunchedEffect(pdf, pageWidthPx) {
-            commands.collect { command ->
-                if (command is ReaderCommand.PdfPage) {
-                    val target = command.page.coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0))
-                    val offset = (command.scrollFraction * itemHeightPx(target)).roundToInt().coerceAtLeast(0)
-                    if (command.animated) {
-                        listState.animateScrollToItem(target, offset)
-                    } else {
-                        listState.scrollToItem(target, offset)
+        if (horizontal) {
+            val pagerState = rememberPagerState(
+                initialPage = initialPage.coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0)),
+                pageCount = { pdf.pageCount },
+            )
+            LaunchedEffect(pagerState, pdf) {
+                snapshotFlow { pagerState.currentPage }
+                    .distinctUntilChanged()
+                    .collect { onPageChanged(it) }
+            }
+            LaunchedEffect(pdf, pageWidthPx) {
+                commands.collect { command ->
+                    if (command is ReaderCommand.PdfPage) {
+                        val target = command.page.coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0))
+                        if (command.animated) pagerState.animateScrollToPage(target)
+                        else pagerState.scrollToPage(target)
                     }
                 }
             }
-        }
+            LaunchedEffect(pagerState) { snapshotFlow { pagerState.currentPage }.collect { onScrollSample(-1, 0, 0f) } }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize().clipToBounds(),
+                key = { it },
+            ) { index ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    PdfPage(
+                        pdf = pdf,
+                        index = index,
+                        targetWidth = pageWidthPx,
+                        colors = colors,
+                        cache = bitmapCache,
+                        onTap = onTap,
+                        fitHeight = true,
+                    )
+                }
+            }
+        } else {
+            LaunchedEffect(listState, pdf) {
+                snapshotFlow { listState.firstVisibleItemIndex }
+                    .distinctUntilChanged()
+                    .collect { onPageChanged(it) }
+            }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().clipToBounds(),
-            // 页与页之间留 8dp 空隙露出版面底色，清晰分隔相邻页；
-            // 不再给页面套白色底 + 内边距，位图之外没有任何「多余空白」
-            contentPadding = PaddingValues(top = 0.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(count = pdf.pageCount, key = { it }) { index ->
-                PdfPage(
-                    pdf = pdf,
-                    index = index,
-                    targetWidth = pageWidthPx,
-                    colors = colors,
-                    cache = bitmapCache,
-                    onTap = onTap,
-                )
+            // 高频采样只写普通字段，不触发重组；退出落盘时读取的就是当前页内偏移
+            LaunchedEffect(listState, pdf) {
+                snapshotFlow {
+                    val item = listState.firstVisibleItemIndex
+                    val h = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
+                    if (h > 0) {
+                        (listState.firstVisibleItemScrollOffset.toFloat() / h).coerceIn(0f, 1f)
+                    } else 0f
+                }.collect { f -> onScrollSample(-1, 0, f) }
+            }
+
+            LaunchedEffect(pdf, pageWidthPx) {
+                commands.collect { command ->
+                    if (command is ReaderCommand.PdfPage) {
+                        val target = command.page.coerceIn(0, (pdf.pageCount - 1).coerceAtLeast(0))
+                        val offset = (command.scrollFraction * itemHeightPx(target)).roundToInt().coerceAtLeast(0)
+                        if (command.animated) listState.animateScrollToItem(target, offset)
+                        else listState.scrollToItem(target, offset)
+                    }
+                }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().clipToBounds(),
+                contentPadding = PaddingValues(top = 0.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(count = pdf.pageCount, key = { it }) { index ->
+                    PdfPage(
+                        pdf = pdf,
+                        index = index,
+                        targetWidth = pageWidthPx,
+                        colors = colors,
+                        cache = bitmapCache,
+                        onTap = onTap,
+                    )
+                }
             }
         }
     }
@@ -170,6 +207,7 @@ private fun PdfPage(
     colors: PaperColors,
     cache: PdfBitmapCache,
     onTap: () -> Unit,
+    fitHeight: Boolean = false,
 ) {
     val (pageW, pageH) = remember(index, pdf) { pdf.pageSize(index) }
     // aspectRatio 的参数是「宽 / 高」：以前误传成「高 / 宽」，容器被算成矮胖矩形，
