@@ -25,6 +25,8 @@ data class Block(
     /** 表格内容，第一行为表头 */
     val rows: List<List<String>> = emptyList(),
     val codeLang: String? = null,
+    /** Inline SVG source rendered locally through AndroidSVG. */
+    val rawContent: String? = null,
 )
 
 data class RichDoc(
