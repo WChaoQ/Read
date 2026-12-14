@@ -15,7 +15,7 @@ import com.lume.reader.data.ReaderSettings
 import com.lume.reader.data.SettingsRepository
 import com.lume.reader.data.TocItem
 import com.lume.reader.format.EpubBook
-import com.lume.reader.format.MarkdownParser
+import com.lume.reader.format.MarkdownAstParser
 import com.lume.reader.format.PdfBook
 import com.lume.reader.format.RichDoc
 import com.lume.reader.format.TxtParser
@@ -225,7 +225,7 @@ class ReaderViewModel(
             // 流式解码：不再把整份文件读成字节数组再转字符串，降低打开大文本时的内存峰值
             val text = repo.readText(book)
                 ?: error("无法读取源文件，可能已被移动或删除，请重新导入")
-            if (book.type == BookFormat.MD) MarkdownParser.parse(text) else TxtParser.parse(text)
+            if (book.type == BookFormat.MD) MarkdownAstParser.parse(text) else TxtParser.parse(text)
         }
         doc = parsed
         state = state.copy(
