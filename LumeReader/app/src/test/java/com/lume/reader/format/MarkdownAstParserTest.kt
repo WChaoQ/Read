@@ -97,4 +97,26 @@ class MarkdownAstParserTest {
         val doc = MarkdownAstParser.parse("\$\$\\frac{a}{b}\$\$")
         assertTrue(doc.blocks.any { it.kind == BlockKind.MATH && it.text.text.contains("⁄") })
     }
+    @Test
+    fun parsesTheCompleteEightHundredLineRegressionDocument() {
+        val source = requireNotNull(
+            javaClass.classLoader?.getResourceAsStream("markdown/MarkdownFullSyntaxRegression.md")
+        ).bufferedReader().use { it.readText() }
+        assertTrue(source.lineSequence().count() >= 800)
+
+        val doc = MarkdownAstParser.parse(source)
+        val renderedText = doc.blocks.joinToString("\n") {
+            it.text.text + "\n" + it.rawContent.orEmpty()
+        }
+
+        assertTrue(doc.blocks.any { it.kind == BlockKind.TABLE })
+        assertTrue(doc.blocks.count { it.kind == BlockKind.IMAGE && it.rawContent != null } >= 5)
+        assertTrue(doc.blocks.count { it.kind == BlockKind.MATH } >= 2)
+        assertTrue(doc.blocks.count { it.kind == BlockKind.CODE } >= 3)
+        assertTrue(doc.blocks.any { it.kind == BlockKind.LIST && it.marker == "☑" })
+        assertTrue(renderedText.contains("9.6 响应式横幅"))
+        assertTrue(renderedText.contains("Following paragraph") || renderedText.contains("纯矢量波浪"))
+        assertTrue(doc.rawMarkdown == source)
+    }
+
 }
