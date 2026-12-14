@@ -11,7 +11,7 @@ class MarkdownAstParserTest {
     fun parsesGfmTableAndStrikethrough() {
         val doc = MarkdownAstParser.parse("| Name | Value |\n| --- | --- |\n| **A** | ~~old~~ |")
         assertTrue(doc.blocks.any { it.kind == BlockKind.TABLE })
-        assertTrue(doc.blocks.any { it.text.text.contains("old") })
+        assertTrue(doc.blocks.any { it.kind == BlockKind.TABLE && it.rows.flatten().contains("old") })
     }
 
     @Test
