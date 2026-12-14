@@ -203,7 +203,7 @@ object MarkdownAstParser {
         val value = source.trim()
         if (value.isEmpty()) return
         if (Regex("<svg\\b", RegexOption.IGNORE_CASE).containsMatchIn(value) &&
-            Regex("</svg\\s*>", RegexOption.IGNORE_CASE).containsMatchIn(value)
+            Regex("</svg\s*>", RegexOption.IGNORE_CASE).containsMatchIn(value)
         ) {
             out += Block(
                 BlockKind.IMAGE,
@@ -217,12 +217,12 @@ object MarkdownAstParser {
     }
 
     private fun svgRatio(svg: String): Float {
-        val viewBox = Regex("""viewBox=["']\\s*[-\\d.]+[ ,]+[-\\d.]+[ ,]+([\\d.]+)[ ,]+([\\d.]+)""", RegexOption.IGNORE_CASE)
+        val viewBox = Regex("""viewBox=["']\s*[-\d.]+[ ,]+[-\d.]+[ ,]+([\d.]+)[ ,]+([\d.]+)""", RegexOption.IGNORE_CASE)
             .find(svg)
         val width = viewBox?.groupValues?.getOrNull(1)?.toFloatOrNull()
-            ?: Regex("""width=["']([\\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+            ?: Regex("""width=["']([\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
         val height = viewBox?.groupValues?.getOrNull(2)?.toFloatOrNull()
-            ?: Regex("""height=["']([\\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+            ?: Regex("""height=["']([\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
         return if (width != null && height != null && width > 0f && height > 0f) height / width else 0.72f
     }
 
