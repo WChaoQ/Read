@@ -86,6 +86,7 @@ import com.lume.reader.ui.reader.relocateOnRelayout
 import com.lume.reader.ui.reader.rememberPages
 import com.lume.reader.ui.sheets.ReaderSettingsSheet
 import com.lume.reader.ui.sheets.PdfSettingsSheet
+import com.lume.reader.ui.sheets.MarkdownSettingsSheet
 import com.lume.reader.ui.sheets.TocSheet
 import com.lume.reader.vm.ReaderKind
 import com.lume.reader.vm.ReaderViewModel
@@ -439,25 +440,17 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                 onDirection = { v -> vm.updatePdfSetting { it.setPdfScrollDirection(v) } },
                 onDismiss = { showSettings = false },
             )
-            isMarkdown -> ReaderSettingsSheet(
+            isMarkdown -> MarkdownSettingsSheet(
                 settings = effectiveSettings,
                 importedFonts = vm.importedFonts,
                 onDismiss = { showSettings = false },
                 onFontSize = { v -> vm.updateMarkdownSetting { it.setMarkdownFontSize(v) } },
-                onLineHeight = {},
-                onMargin = {},
                 onFontFamily = { v -> vm.updateMarkdownSetting { it.setMarkdownBuiltinFont(v) } },
-                onReadMode = {},
                 onPaper = { v -> vm.updateMarkdownSetting { it.setMarkdownPaper(v) } },
-                onJustify = {},
                 onKeepAwake = { v -> vm.updateSetting { it.setKeepAwake(v) } },
                 onSelectFont = { name -> vm.selectMarkdownFont(name) },
                 onImportFont = { uri, cb -> vm.importFont(uri, cb) },
                 onDeleteFont = { name -> vm.deleteFont(name) },
-                showReadMode = false,
-                showLineHeight = false,
-                showMargin = false,
-                showJustify = false,
             )
             else -> ReaderSettingsSheet(
                 settings = settings,
