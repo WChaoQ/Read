@@ -170,4 +170,18 @@ class ZipChannelTest {
         }
     }
 
+    @Test
+    fun `closed channel rejects subsequent reads safely`() {
+        val file = buildZip(linkedMapOf("a.txt" to "hello".toByteArray()))
+        val channel = ZipChannel(
+            java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)
+        )
+        channel.close()
+        channel.close()
+        assertNull(channel.read("a.txt"))
+        assertNull(channel.readPrefix("a.txt", 3))
+        assertNull(channel.entrySize("a.txt"))
+        assertNull(channel.entryCompressedSize("a.txt"))
+    }
+
 }
