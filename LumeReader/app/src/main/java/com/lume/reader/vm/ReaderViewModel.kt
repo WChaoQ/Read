@@ -11,6 +11,8 @@ import com.lume.reader.data.BookFormat
 import com.lume.reader.data.Bookmark
 import com.lume.reader.data.FontStore
 import com.lume.reader.data.LibraryRepository
+import com.lume.reader.data.MarkdownSettings
+import com.lume.reader.data.PdfSettings
 import com.lume.reader.data.ReaderSettings
 import com.lume.reader.data.SettingsRepository
 import com.lume.reader.data.TocItem
@@ -113,6 +115,7 @@ class ReaderViewModel(
     fun deleteFont(name: String) {
         viewModelScope.launch {
             if (settings.customFont == name) settingsRepo.setCustomFont(null)
+            if (markdownSettings.customFont == name) settingsRepo.setMarkdownCustomFont(null)
             fonts.delete(name)
             importedFonts = fonts.list()
         }
@@ -131,6 +134,12 @@ class ReaderViewModel(
         private set
 
     var settings by mutableStateOf(ReaderSettings())
+        private set
+
+    var markdownSettings by mutableStateOf(MarkdownSettings())
+        private set
+
+    var pdfSettings by mutableStateOf(PdfSettings())
         private set
 
     /** 当前章节的结构化内容；UI 依据它做预分页。 */
@@ -184,7 +193,32 @@ class ReaderViewModel(
                 if (!settingsReady.isCompleted) settingsReady.complete(Unit)
             }
         }
+        viewModelScope.launch { markdownSettingsFlow() }
+        viewModelScope.launch { pdfSettingsFlow() }
         viewModelScope.launch { load() }
+    }
+
+    private suspend fun markdownSettingsFlow() {
+        settingsRepo.markdownSettings.collectLatest { markdownSettings = it }
+    }
+
+    private suspend fun pdfSettingsFlow() {
+        settingsRepo.pdfSettings.collectLatest { pdfSettings = it }
+    }
+
+    fun updateMarkdownSetting(block: suspend (SettingsRepository) -> Unit) {
+        viewModelScope.launch { block(settingsRepo) }
+    }
+
+    fun updatePdfSetting(block: suspend (SettingsRepository) -> Unit) {
+        viewModelScope.launch { block(settingsRepo) }
+    }
+
+    fun selectMarkdownFont(name: String?) {
+        viewModelScope.launch {
+            if (name != null) withContext(Dispatchers.IO) { fonts.typeface(name) }
+            settingsRepo.setMarkdownCustomFont(name)
+        }
     }
 
     // ------------------------------------------------------------------ 加载
