@@ -364,6 +364,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                     muted = mutedColor,
                     accent = accentColor,
                     expanded = jumpOpen,
+                    continuous = settings.readMode == 1,
                     onClick = { chrome = true; jumpOpen = true },
                 )
             }
