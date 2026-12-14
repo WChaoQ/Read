@@ -216,13 +216,13 @@ object MarkdownAstParser {
 
     private fun extractEmbeddedSvg(source: String, assets: MutableMap<String, String>): String {
         var prepared = Regex("""(?is)<svg\b.*?</svg\s*>""").replace(source) { match ->
-            val marker = "LUME_NATIVE_SVG_\${assets.size}"
+            val marker = "LUME_NATIVE_SVG_" + assets.size
             assets[marker] = match.value
             "\n\n$marker\n\n"
         }
         val dataImage = Regex("""(?is)<img\b[^>]*src=["']data:image/svg\+xml;utf8,([^"']+)["'][^>]*>""")
         prepared = dataImage.replace(prepared) { match ->
-            val marker = "LUME_NATIVE_SVG_\${assets.size}"
+            val marker = "LUME_NATIVE_SVG_" + assets.size
             val decoded = runCatching { Uri.decode(match.groupValues[1]) }.getOrNull()
             if (decoded != null && decoded.contains("<svg", ignoreCase = true)) {
                 assets[marker] = decoded
