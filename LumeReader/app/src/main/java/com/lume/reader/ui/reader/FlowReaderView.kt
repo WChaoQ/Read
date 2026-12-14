@@ -532,24 +532,6 @@ private data class FlowEntry(
 )
 
 
-/** 页与页之间的淡分割线。 */
-@Composable
-private fun PageDivider(style: ReaderStyle) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 36.dp, vertical = 11.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(style.border.copy(alpha = 0.32f))
-        )
-    }
-}
-
 @Composable
 private fun ReaderPage(
     page: Page,
