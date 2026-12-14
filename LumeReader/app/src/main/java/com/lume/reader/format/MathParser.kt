@@ -56,9 +56,9 @@ object MathParser {
                 value.substring(2, value.length - 2).trim()
             value.startsWith("\\[") && value.endsWith("\\]") ->
                 value.substring(2, value.length - 2).trim()
-            value.startsWith("\\begin{equation}") && value.contains("\\end{equation}") ->
-                value.substringAfter("\\begin{equation}").substringBefore("\\end{equation}").trim()
-            else -> null
+            else -> Regex(
+                """\\begin\{(equation|align|aligned|gather|gathered|multline|cases)\}([\s\S]*?)\\end\{\1\}"""
+            ).find(value)?.groupValues?.getOrNull(2)?.trim()
         }
     }
 
