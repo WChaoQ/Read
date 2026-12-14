@@ -22,6 +22,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
     )
 
     private val entries = LinkedHashMap<String, Entry>()
+    @Volatile private var closed = false
 
     private companion object {
         // EPUB 是不可信输入。限制目录与单条目分配，避免畸形 ZIP / 压缩炸弹耗尽应用内存。
@@ -34,9 +35,9 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
     val names: Set<String> get() = entries.keys
 
     /** 返回条目声明的解压大小，供图片等资源在分配内存前执行更严格的专用上限。 */
-    fun entrySize(name: String): Long? = entries[name]?.size
+    fun entrySize(name: String): Long? = if (closed) null else entries[name]?.size
 
-    fun entryCompressedSize(name: String): Long? = entries[name]?.compressedSize
+    fun entryCompressedSize(name: String): Long? = if (closed) null else entries[name]?.compressedSize
 
     init {
         parseCentralDirectory()
@@ -106,6 +107,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
      * 典型场景：导入时为几百个 spine 章节读取 <title>，旧实现会把每一章都完整解压一遍。
      */
     fun readPrefix(name: String, max: Int): ByteArray? = runCatching {
+        if (closed) return null
         val entry = entries[name] ?: return null
         if (max <= 0) return ByteArray(0)
         val header = ByteArray(30)
@@ -159,7 +161,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
     }
 
     /** 读取单个条目并解压；任何损坏（数据不完整/解压失败）一律返回 null，不向上抛异常。 */
-    fun read(name: String): ByteArray? = runCatching { readInternal(name) }.getOrNull()
+    fun read(name: String): ByteArray? = if (closed) null else runCatching { readInternal(name) }.getOrNull()
 
     private fun readInternal(name: String): ByteArray? {
         val entry = entries[name] ?: return null
@@ -234,6 +236,8 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
     private fun u32(b: ByteArray, off: Int): Long = (u16(b, off).toLong() and 0xFFFF) or ((u16(b, off + 2).toLong() and 0xFFFF) shl 16)
 
     override fun close() {
+        if (closed) return
+        closed = true
         runCatching { channel.close() }
     }
 }
