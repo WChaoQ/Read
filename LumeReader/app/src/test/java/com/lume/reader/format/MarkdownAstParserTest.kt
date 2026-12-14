@@ -119,4 +119,11 @@ class MarkdownAstParserTest {
         assertTrue(doc.rawMarkdown == source)
     }
 
+    @Test
+    fun preservesEscapedTexDelimitersThroughCommonMarkParsing() {
+        val doc = MarkdownAstParser.parse("Inline \\(x^2\\) text\n\n\\[a+b\\]")
+        assertTrue(doc.blocks.any { it.kind == BlockKind.PARAGRAPH && it.text.text.contains("x²") })
+        assertTrue(doc.blocks.any { it.kind == BlockKind.MATH && it.text.text.contains("a+b") })
+    }
+
 }
