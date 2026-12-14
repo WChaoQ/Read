@@ -128,9 +128,6 @@ private fun LumeRoot(
             onOpen = { openBookId = it.id },
             onDelete = libraryVm::delete,
             onSetLibraryView = libraryVm::setLibraryView,
-            onThemeMode = libraryVm::setThemeMode,
-            onDynamicColor = libraryVm::setDynamicColor,
-            onSeed = libraryVm::setSeed,
             onSettings = { showSettings = true },
         )
     } else {
