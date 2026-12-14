@@ -115,13 +115,15 @@ class ReaderStyle(
     /** 块的左侧留白（列表缩进 / 引用线 / 代码块内边距）。 */
     fun insetLeft(block: Block): Dp = when (block.kind) {
         BlockKind.LIST -> (6 + block.level.coerceAtMost(4) * 14).dp
+        BlockKind.PARAGRAPH -> (block.level.coerceAtMost(4) * 14).dp
         BlockKind.QUOTE -> 14.dp
-        BlockKind.CODE -> 13.dp
+        BlockKind.CODE -> (13 + block.level.coerceAtMost(4) * 14).dp
         else -> 0.dp
     }
 
     fun insetRight(block: Block): Dp = when (block.kind) {
-        BlockKind.CODE -> 13.dp
+        BlockKind.PARAGRAPH -> (block.level.coerceAtMost(4) * 14).dp
+        BlockKind.CODE -> (13 + block.level.coerceAtMost(4) * 14).dp
         else -> 0.dp
     }
 
