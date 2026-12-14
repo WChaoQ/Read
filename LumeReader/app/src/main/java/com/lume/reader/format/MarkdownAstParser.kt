@@ -127,7 +127,7 @@ object MarkdownAstParser {
                         val value = plainText(node).trim()
                         if (value.isNotEmpty()) out += Block(BlockKind.QUOTE, AnnotatedString(value))
                     }
-                    else -> if (node.firstChild != null) appendBlocks(node, out, toc, nextHeading, quote)
+                    else -> if (node.firstChild != null) appendBlocks(node, out, toc, svgAssets, nextHeading, quote)
                 }
             }
             node = node.next
