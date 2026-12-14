@@ -1,5 +1,6 @@
 package com.lume.reader.format
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -7,7 +8,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.unit.sp
 import com.lume.reader.data.TocItem
 import org.commonmark.Extension
 import org.commonmark.ext.autolink.AutolinkExtension
@@ -35,8 +37,9 @@ import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.Parser
 
 /**
- * CommonMark/GFM AST -> native reader blocks.
- * No HTML document is generated and no WebView is involved.
+ * Native CommonMark/GFM AST conversion.
+ * HTML containers are stripped while their textual/Markdown contents are kept.
+ * Fenced code and inline code are protected from HTML/SVG preprocessing.
  */
 object MarkdownAstParser {
     private val extensions: List<Extension> = listOf(
@@ -51,7 +54,7 @@ object MarkdownAstParser {
     fun parse(source: String): RichDoc {
         val normalized = source.replace("\r\n", "\n").replace('\r', '\n')
         val svgAssets = linkedMapOf<String, String>()
-        val prepared = extractEmbeddedSvg(normalized, svgAssets)
+        val prepared = prepareSource(normalized, svgAssets)
         val document = parser.parse(prepared)
         val blocks = mutableListOf<Block>()
         val toc = mutableListOf<TocItem>()
@@ -67,6 +70,66 @@ object MarkdownAstParser {
         )
     }
 
+    private fun prepareSource(source: String, assets: MutableMap<String, String>): String {
+        val output = StringBuilder()
+        val outside = StringBuilder()
+        var fenceChar: Char? = null
+        var fenceLength = 0
+        fun flushOutside() {
+            if (outside.isNotEmpty()) {
+                output.append(preprocessOutside(outside.toString(), assets))
+                outside.setLength(0)
+            }
+        }
+        val lines = source.split('\n')
+        for ((index, line) in lines.withIndex()) {
+            val opening = Regex("""^ {0,3}(\x60{3,}|~{3,})""").find(line)
+            val wasFenceLine = fenceChar != null || opening != null
+            if (fenceChar == null && opening != null) {
+                flushOutside()
+                val run = opening.groupValues[1]
+                fenceChar = run.first()
+                fenceLength = run.length
+                output.append(line)
+            } else if (fenceChar != null) {
+                output.append(line)
+                val close = Regex("""^ {0,3}([\x60~]+)[ \t]*$""").find(line)
+                if (close != null && close.groupValues[1].all { it == fenceChar } &&
+                    close.groupValues[1].length >= fenceLength
+                ) {
+                    fenceChar = null
+                    fenceLength = 0
+                }
+            } else {
+                outside.append(line)
+            }
+            if (index != lines.lastIndex) {
+                if (wasFenceLine) output.append('\n') else outside.append('\n')
+            }
+        }
+        flushOutside()
+        return output.toString()
+    }
+
+    private fun preprocessOutside(source: String, assets: MutableMap<String, String>): String {
+        var value = Regex("""(?s)<!--.*?-->""").replace(source, "")
+        val inlineCode = mutableListOf<String>()
+        value = Regex("""(?s)(\x60+)(.+?)\1""").replace(value) { match ->
+            val token = "LUME_INLINE_CODE_${inlineCode.size}"
+            inlineCode += match.value
+            token
+        }
+        value = Regex("""(?is)<svg\b.*?</svg\s*>""").replace(value) { match ->
+            val token = "LUME_NATIVE_SVG_${assets.size}"
+            assets[token] = match.value
+            "\n\n$token\n\n"
+        }
+        value = Regex("""(?i)<br\s*/?>""").replace(value, "\n")
+        value = Regex("""</?[A-Za-z][A-Za-z0-9:-]*(?:\s+[^<>]*?)?\s*/?>""").replace(value, "")
+        inlineCode.forEachIndexed { index, code -> value = value.replace("LUME_INLINE_CODE_$index", code) }
+        return value
+    }
+
     private fun appendBlocks(
         parent: Node,
         out: MutableList<Block>,
@@ -74,66 +137,100 @@ object MarkdownAstParser {
         svgAssets: Map<String, String>,
         nextHeading: () -> Int,
         quote: Boolean = false,
+        level: Int = 0,
     ) {
         var node = parent.firstChild
         while (node != null) {
-            when (node) {
-                is Heading -> {
-                    val text = inline(node)
-                    val title = text.text.trim()
-                    if (title.isNotEmpty()) {
-                        val sequence = nextHeading()
-                        val anchor = "h$sequence"
-                        out += Block(BlockKind.HEADING, text, level = node.level, anchor = anchor)
-                        toc += TocItem(title = title, level = node.level, anchor = anchor)
-                    }
-                }
-                is Paragraph -> {
-                    val plain = plainText(node).trim()
-                    val svg = svgAssets[plain]
-                    val onlyImage = node.firstChild as? Image
-                    val displayMath = MathParser.extractDisplay(plain)
-                    if (svg != null) {
-                        out += Block(BlockKind.IMAGE, rawContent = svg, imageRatio = svgRatio(svg))
-                    } else if (displayMath != null) {
-                        out += Block(BlockKind.MATH, AnnotatedString(MathParser.render(displayMath)))
-                    } else if (onlyImage != null && onlyImage.next == null) {
-                        out += Block(
-                            BlockKind.IMAGE,
-                            AnnotatedString(plain),
-                            imagePath = onlyImage.destination,
-                            imageRatio = 0.72f,
-                        )
-                    } else if (plain.isNotEmpty()) {
-                        out += Block(if (quote) BlockKind.QUOTE else BlockKind.PARAGRAPH, inline(node))
-                    }
-                }
-                is FencedCodeBlock -> {
-                    val lang = node.info?.trim()?.substringBefore(' ')?.lowercase()?.takeIf { it.isNotBlank() }
-                    val body = node.literal.orEmpty().trimEnd()
-                    when (lang) {
-                        "math", "latex", "tex" -> out += Block(BlockKind.MATH, AnnotatedString(MathParser.render(body)))
-                        "svg" -> out += Block(BlockKind.IMAGE, rawContent = body, imageRatio = svgRatio(body))
-                        else -> out += Block(BlockKind.CODE, AnnotatedString(body), codeLang = lang)
-                    }
-                }
-                is IndentedCodeBlock -> {
-                    out += Block(BlockKind.CODE, AnnotatedString(node.literal.orEmpty().trimEnd()), codeLang = null)
-                }
-                is BlockQuote -> appendBlocks(node, out, toc, svgAssets, nextHeading, quote = true)
-                is ThematicBreak -> out += Block(BlockKind.RULE)
-                is HtmlBlock -> Unit // Raw HTML is intentionally unsupported.
-                else -> when (node.javaClass.simpleName) {
-                    "BulletList", "OrderedList" -> appendList(node, out, toc, nextHeading, 0)
-                    "TableBlock" -> appendTable(node, out)
-                    "FootnoteDefinition" -> {
-                        val value = plainText(node).trim()
-                        if (value.isNotEmpty()) out += Block(BlockKind.QUOTE, AnnotatedString(value))
-                    }
-                    else -> if (node.firstChild != null) appendBlocks(node, out, toc, svgAssets, nextHeading, quote)
+            appendNode(node, out, toc, svgAssets, nextHeading, quote, level)
+            node = node.next
+        }
+    }
+
+    private fun appendNode(
+        node: Node,
+        out: MutableList<Block>,
+        toc: MutableList<TocItem>,
+        svgAssets: Map<String, String>,
+        nextHeading: () -> Int,
+        quote: Boolean,
+        level: Int,
+    ) {
+        when (node) {
+            is Heading -> {
+                val text = inline(node)
+                val title = text.text.trim()
+                if (title.isNotEmpty()) {
+                    val sequence = nextHeading()
+                    val anchor = "h${sequence}"
+                    out += Block(BlockKind.HEADING, text, level = node.level, anchor = anchor)
+                    toc += TocItem(title = title, level = node.level, anchor = anchor)
                 }
             }
-            node = node.next
+            is Paragraph -> appendParagraph(node, out, svgAssets, quote, level)
+            is FencedCodeBlock -> appendCode(node.info, node.literal, out)
+            is IndentedCodeBlock -> out += Block(BlockKind.CODE, AnnotatedString(node.literal.orEmpty().trimEnd()), level = level)
+            is BlockQuote -> appendBlocks(node, out, toc, svgAssets, nextHeading, quote = true, level = level)
+            is ThematicBreak -> out += Block(BlockKind.RULE)
+            is HtmlBlock -> if (node.firstChild != null) appendBlocks(node, out, toc, svgAssets, nextHeading, quote, level)
+            else -> when (node.javaClass.simpleName) {
+                "BulletList", "OrderedList" -> appendList(node, out, toc, svgAssets, nextHeading, level)
+                "TableBlock" -> appendTable(node, out)
+                "FootnoteDefinition" -> {
+                    val value = plainText(node).trim()
+                    if (value.isNotEmpty()) out += Block(BlockKind.QUOTE, AnnotatedString(value), level = level)
+                }
+                else -> if (node.firstChild != null) appendBlocks(node, out, toc, svgAssets, nextHeading, quote, level)
+            }
+        }
+    }
+
+    private fun appendParagraph(
+        paragraph: Paragraph,
+        out: MutableList<Block>,
+        svgAssets: Map<String, String>,
+        quote: Boolean,
+        level: Int,
+    ) {
+        val plain = plainText(paragraph).trim()
+        MathParser.extractDisplay(plain)?.let {
+            out += Block(BlockKind.MATH, AnnotatedString(MathParser.render(it)), level = level)
+            return
+        }
+        val text = StringBuilder()
+        fun flushText() {
+            if (text.isNotEmpty()) {
+                out += Block(if (quote) BlockKind.QUOTE else BlockKind.PARAGRAPH, AnnotatedString(text.toString()), level = level)
+                text.setLength(0)
+            }
+        }
+        var child = paragraph.firstChild
+        while (child != null) {
+            when (child) {
+                is Text -> {
+                    val svg = svgAssets[child.literal.orEmpty().trim()]
+                    if (svg != null) {
+                        flushText()
+                        out += Block(BlockKind.IMAGE, rawContent = svg, imageRatio = svgRatio(svg), level = level)
+                    } else appendInlineNode(child, text)
+                }
+                is Image -> {
+                    flushText()
+                    out += Block(BlockKind.IMAGE, AnnotatedString(plainText(child).trim()), imagePath = child.destination, imageRatio = 0.72f, level = level)
+                }
+                else -> appendInlineNode(child, text)
+            }
+            child = child.next
+        }
+        flushText()
+    }
+
+    private fun appendCode(info: String?, literal: String?, out: MutableList<Block>) {
+        val lang = info?.trim()?.substringBefore(' ')?.lowercase()?.takeIf { it.isNotBlank() }
+        val body = literal.orEmpty().trimEnd()
+        when (lang) {
+            "math", "latex", "tex" -> out += Block(BlockKind.MATH, AnnotatedString(MathParser.render(body)))
+            "svg" -> out += Block(BlockKind.IMAGE, rawContent = body, imageRatio = svgRatio(body))
+            else -> out += Block(BlockKind.CODE, AnnotatedString(body), codeLang = lang)
         }
     }
 
@@ -141,45 +238,50 @@ object MarkdownAstParser {
         list: Node,
         out: MutableList<Block>,
         toc: MutableList<TocItem>,
+        svgAssets: Map<String, String>,
         nextHeading: () -> Int,
         level: Int,
     ) {
         val ordered = list.javaClass.simpleName == "OrderedList"
+        val start = runCatching { list.javaClass.getMethod("getStartNumber").invoke(list) as? Int ?: 1 }.getOrDefault(1)
+        var number = start
         var item = list.firstChild
-        var number = 1
         while (item != null) {
             if (item.javaClass.simpleName == "ListItem") {
-                var child = item.firstChild
-                var task: String? = null
-                var firstParagraph: Node? = null
-                while (child != null) {
-                    if (child.javaClass.simpleName == "TaskListItemMarker") {
-                        val checked = runCatching { child.javaClass.getMethod("isChecked").invoke(child) as? Boolean }.getOrNull() == true
-                        task = if (checked) "☑" else "☐"
-                    }
-                    if (child is Paragraph && firstParagraph == null) firstParagraph = child
-                    child = child.next
+                val firstParagraph = generateSequence(item.firstChild) { it.next }.firstOrNull { it is Paragraph }
+                val taskMarker = firstParagraph?.let(::findTaskMarker)
+                val task = taskMarker?.let { marker ->
+                    val checked = runCatching { marker.javaClass.getMethod("isChecked").invoke(marker) as? Boolean }.getOrNull() == true
+                    if (checked) "☑" else "☐"
                 }
                 if (firstParagraph != null) {
-                    val raw = inline(firstParagraph)
-                    val marker = when {
-                        task != null -> task
-                        ordered -> "$number."
-                        else -> "•"
-                    }
-                    out += Block(BlockKind.LIST, raw, level = level, marker = marker)
-                    number++
+                    val marker = task ?: if (ordered) "$number." else "•"
+                    out += Block(BlockKind.LIST, inline(firstParagraph), level = level, marker = marker)
                 }
-                child = item.firstChild
+                number++
+                var child = item.firstChild
+                var skippedFirstParagraph = false
                 while (child != null) {
-                    if (child.javaClass.simpleName == "BulletList" || child.javaClass.simpleName == "OrderedList") {
-                        appendList(child, out, toc, nextHeading, level + 1)
+                    if (child === firstParagraph && !skippedFirstParagraph) {
+                        skippedFirstParagraph = true
+                    } else {
+                        appendNode(child, out, toc, svgAssets, nextHeading, child is BlockQuote, level + 1)
                     }
                     child = child.next
                 }
             }
             item = item.next
         }
+    }
+
+    private fun findTaskMarker(parent: Node): Node? {
+        var child = parent.firstChild
+        while (child != null) {
+            if (child.javaClass.simpleName == "TaskListItemMarker") return child
+            findTaskMarker(child)?.let { return it }
+            child = child.next
+        }
+        return null
     }
 
     private fun appendTable(table: Node, out: MutableList<Block>) {
@@ -191,13 +293,11 @@ object MarkdownAstParser {
                     val cells = mutableListOf<String>()
                     var cell = row.firstChild
                     while (cell != null) {
-                        if (cell.javaClass.simpleName == "TableCell") cells += plainText(cell).trim()
+                        if (cell.javaClass.simpleName == "TableCell") cells += inline(cell).text.trim()
                         cell = cell.next
                     }
                     rows += cells
-                } else if (row.firstChild != null) {
-                    collectRows(row)
-                }
+                } else if (row.firstChild != null) collectRows(row)
                 row = row.next
             }
         }
@@ -208,62 +308,54 @@ object MarkdownAstParser {
         }
     }
 
-    private fun extractEmbeddedSvg(source: String, assets: MutableMap<String, String>): String =
-        Regex("""(?is)<svg\b.*?</svg\s*>""").replace(source) { match ->
-            val marker = "LUME_NATIVE_SVG_" + assets.size
-            assets[marker] = match.value
-            "\n\n$marker\n\n"
-        }
-
     private fun svgRatio(svg: String): Float {
-        val viewBox = Regex("""viewBox=["']\s*[-\d.]+[ ,]+[-\d.]+[ ,]+([\d.]+)[ ,]+([\d.]+)""", RegexOption.IGNORE_CASE)
-            .find(svg)
-        val width = viewBox?.groupValues?.getOrNull(1)?.toFloatOrNull()
-            ?: Regex("""width=["']([\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
-        val height = viewBox?.groupValues?.getOrNull(2)?.toFloatOrNull()
-            ?: Regex("""height=["']([\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
-        return if (width != null && height != null && width > 0f && height > 0f) height / width else 0.72f
+        val viewBox = Regex("""viewBox=["']\s*[-\d.]+[ ,]+[-\d.]+[ ,]+([\d.]+)[ ,]+([\d.]+)""", RegexOption.IGNORE_CASE).find(svg)
+        val width = viewBox?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: Regex("""width=["']([\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+        val height = viewBox?.groupValues?.getOrNull(2)?.toFloatOrNull() ?: Regex("""height=["']([\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+        return if (width != null && height != null && width > 0f && height > 0f) (height / width).coerceIn(0.08f, 4f) else 0.72f
     }
 
-    private fun inline(parent: Node): AnnotatedString = buildAnnotatedString {
-        appendInlineChildren(parent, this)
-    }
+    private fun inline(parent: Node): AnnotatedString = buildAnnotatedString { appendInlineChildren(parent, this) }
 
     private fun appendInlineChildren(parent: Node, out: AnnotatedString.Builder) {
         var child = parent.firstChild
         while (child != null) {
-            when (child) {
-                is Text -> appendTextWithHighlight(out, MathParser.renderInline(child.literal.orEmpty()))
-                is Code -> {
-                    out.pushStyle(SpanStyle(fontFamily = FontFamily.Monospace))
-                    out.append(child.literal.orEmpty())
-                    out.pop()
-                }
-                is Emphasis -> styled(out, SpanStyle(fontStyle = FontStyle.Italic)) { appendInlineChildren(child, out) }
-                is StrongEmphasis -> styled(out, SpanStyle(fontWeight = FontWeight.Bold)) { appendInlineChildren(child, out) }
-                is Link -> {
-                    val start = out.length
-                    out.pushStyle(SpanStyle(textDecoration = TextDecoration.Underline))
-                    appendInlineChildren(child, out)
-                    out.pop()
-                    if (out.length > start && child.destination.isNotBlank()) {
-                        out.addStringAnnotation("URL", child.destination, start, out.length)
-                    }
-                }
-                is Image -> {
-                    val alt = plainText(child).ifBlank { child.destination.orEmpty() }
-                    out.append("▧ $alt")
-                }
-                is SoftLineBreak, is HardLineBreak -> out.append('\n')
-                is HtmlInline -> Unit // Raw inline HTML is intentionally ignored.
-                else -> when (child.javaClass.simpleName) {
-                    "Strikethrough" -> styled(out, SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                        appendInlineChildren(child, out)
-                    }
-                    else -> if (child.firstChild != null) appendInlineChildren(child, out)
-                }
-            }
+            appendInlineNode(child, out)
             child = child.next
+        }
+    }
+
+    private fun appendInlineNode(node: Node, out: AnnotatedString.Builder) {
+        when (node) {
+            is Text -> appendTextWithHighlight(out, MathParser.renderInline(node.literal.orEmpty()))
+            is Code -> {
+                out.pushStyle(SpanStyle(fontFamily = FontFamily.Monospace))
+                out.append(node.literal.orEmpty())
+                out.pop()
+            }
+            is Emphasis -> styled(out, SpanStyle(fontStyle = FontStyle.Italic)) { appendInlineChildren(node, out) }
+            is StrongEmphasis -> styled(out, SpanStyle(fontWeight = FontWeight.Bold)) { appendInlineChildren(node, out) }
+            is Link -> {
+                val start = out.length
+                out.pushStyle(SpanStyle(textDecoration = TextDecoration.Underline))
+                appendInlineChildren(node, out)
+                out.pop()
+                if (out.length > start && node.destination.isNotBlank()) out.addStringAnnotation("url", node.destination, start, out.length)
+            }
+            is Image -> out.append(plainText(node).ifBlank { node.destination.orEmpty() })
+            is SoftLineBreak, is HardLineBreak -> out.append('\n')
+            is HtmlInline -> Unit
+            else -> when (node.javaClass.simpleName) {
+                "Strikethrough" -> styled(out, SpanStyle(textDecoration = TextDecoration.LineThrough)) { appendInlineChildren(node, out) }
+                "TaskListItemMarker" -> Unit
+                "FootnoteReference" -> {
+                    val label = runCatching { node.javaClass.getMethod("getLabel").invoke(node)?.toString() }.getOrNull().orEmpty()
+                    out.pushStyle(SpanStyle(fontSize = 0.72f.sp, baselineShift = BaselineShift.Superscript))
+                    out.append("[$label]")
+                    out.pop()
+                }
+                else -> if (node.firstChild != null) appendInlineChildren(node, out)
+            }
         }
     }
 
@@ -272,12 +364,7 @@ object MarkdownAstParser {
         var cursor = 0
         for (match in matches) {
             if (match.range.first > cursor) out.append(value.substring(cursor, match.range.first))
-            out.pushStyle(
-                SpanStyle(
-                    background = Color(0xFFFFF0A6),
-                    color = Color(0xFF3D3200),
-                )
-            )
+            out.pushStyle(SpanStyle(background = Color(0xFFFFF0A6), color = Color(0xFF3D3200)))
             out.append(match.groupValues[1])
             out.pop()
             cursor = match.range.last + 1
@@ -285,11 +372,7 @@ object MarkdownAstParser {
         if (cursor < value.length) out.append(value.substring(cursor))
     }
 
-    private inline fun styled(
-        out: AnnotatedString.Builder,
-        style: SpanStyle,
-        body: () -> Unit,
-    ) {
+    private inline fun styled(out: AnnotatedString.Builder, style: SpanStyle, body: () -> Unit) {
         out.pushStyle(style)
         body()
         out.pop()
@@ -300,8 +383,8 @@ object MarkdownAstParser {
             when (current) {
                 is Text -> append(current.literal.orEmpty())
                 is Code -> append(current.literal.orEmpty())
-                is HtmlInline -> Unit // Raw inline HTML is intentionally ignored.
-                is SoftLineBreak, is HardLineBreak -> append(' ')
+                is HtmlInline -> Unit
+                is SoftLineBreak, is HardLineBreak -> append('\n')
                 else -> {
                     var child = current.firstChild
                     while (child != null) {
