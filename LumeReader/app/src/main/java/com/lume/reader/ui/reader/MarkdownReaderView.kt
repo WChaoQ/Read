@@ -8,6 +8,15 @@ import com.lume.reader.ui.TextReader
 import com.lume.reader.vm.SeekTarget
 
 /**
+ * Internal Markdown layout profile. Settings UI intentionally does not expose
+ * spacing controls, but these values remain configurable in code.
+ */
+object MarkdownLayoutDefaults {
+    const val horizontalMarginDp: Int = 22
+    const val lineHeightMultiplier: Float = 1.75f
+}
+
+/**
  * Markdown format renderer entry point.
  *
  * Markdown is always continuous-flow: no pagination, chapter-flip gestures,
