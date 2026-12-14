@@ -739,10 +739,18 @@ class ReaderViewModel(
     }
 
     override fun onCleared() {
-        super.onCleared()
+        // Stop chapter parsing, prefetch and delayed persistence before releasing format handles.
+        // EpubBook/ZipChannel also reject late reads from already-dispatched IO work.
+        chapterJob?.cancel()
+        prefetchJob?.cancel()
+        persistJob?.cancel()
+        chapterJob = null
+        prefetchJob = null
+        persistJob = null
         runCatching { epub?.close() }
         runCatching { pdf?.close() }
         epub = null
         pdf = null
+        super.onCleared()
     }
 }
