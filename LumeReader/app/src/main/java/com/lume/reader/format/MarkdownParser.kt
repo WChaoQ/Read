@@ -40,6 +40,7 @@ object MarkdownParser {
             blocks = collector.blocks,
             toc = collector.toc.filter { it.level <= 3 },
             title = title,
+            rawMarkdown = normalized,
         )
     }
 
