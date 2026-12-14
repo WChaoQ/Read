@@ -664,6 +664,22 @@ private fun BlockView(
 
         BlockKind.TABLE -> TableBlockView(block, style, density, pageHeightPx)
 
+        BlockKind.MATH -> {
+            val mathStyle = style.textStyle(block, false)
+            androidx.compose.material3.Text(
+                text = block.text,
+                style = mathStyle.copy(
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    fontSize = mathStyle.fontSize * 1.08f,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(style.surface.copy(alpha = 0.55f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            )
+        }
+
         BlockKind.CODE -> {
             val text = rememberSliceText(block, slice, continuation, style)
             Box(
