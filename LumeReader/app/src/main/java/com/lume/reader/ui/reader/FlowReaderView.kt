@@ -32,6 +32,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -224,11 +225,15 @@ fun NativeReaderView(
     // 用比例而非像素存档，横竖屏 / 字号变化后仍落在同一处。
     val itemHeightPx = pageHeightPx + with(density) { 23.dp.toPx() }.roundToInt()
     val carrySliceCount = bridge?.pages.orEmpty().sumOf { it.slices.size }
-    val initialSliceIndex = carrySliceCount + pages.take(initialPage.coerceIn(0, last)).sumOf { it.slices.size }
+    // ContinuousReader has exactly one LazyColumn item per source block.
+    // Never derive its index by summing slices from a paginated snapshot.
+    val initialListIndex = if (vertical) {
+        initialPage.coerceIn(0, blocks.lastIndex.coerceAtLeast(0))
+    } else 0
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = if (bridge != null) 0 else initialSliceIndex,
+        initialFirstVisibleItemIndex = if (bridge != null) 0 else initialListIndex,
         initialFirstVisibleItemScrollOffset = bridge?.offsetPx?.coerceAtLeast(0)
-            ?: (targetScrollFraction * itemHeightPx).roundToInt().coerceAtLeast(0),
+            ?: if (vertical) 0 else (targetScrollFraction * itemHeightPx).roundToInt().coerceAtLeast(0),
     )
     handler.dragThreshold = with(density) { 52.dp.toPx() }
     handler.flingThreshold = with(density) { 620.dp.toPx() }
@@ -756,26 +761,14 @@ private fun BlockView(
 
         else -> {
             val text = rememberSliceText(block, slice, continuation, style)
-            // 一级标题下画一条淡线，长文里的篇章分界更清楚；
-            // 画在块下方的间距里，不参与布局，分页结果不变
-            val headingRule = block.kind == BlockKind.HEADING && block.level == 1 && !continuation
+            // 分界线只由 Markdown 的显式 thematic-break（BlockKind.RULE）绘制；
+            // 标题不再额外画线，避免与文档中的 --- / *** / ___ 重叠。
             androidx.compose.material3.Text(
                 text = text,
                 style = style.textStyle(block, continuation),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = style.insetLeft(block), end = style.insetRight(block))
-                    .then(
-                        if (headingRule) Modifier.drawBehind {
-                            val y = size.height + 4.dp.toPx()
-                            drawLine(
-                                color = style.border.copy(alpha = 0.55f),
-                                start = Offset(0f, y),
-                                end = Offset(size.width, y),
-                                strokeWidth = 1.dp.toPx(),
-                            )
-                        } else Modifier
-                    ),
+                    .padding(start = style.insetLeft(block), end = style.insetRight(block)),
             )
         }
     }
@@ -810,52 +803,55 @@ private fun sliceText(
 
 @Composable
 private fun TableBlockView(block: Block, style: ReaderStyle, density: Density, pageHeightPx: Int) {
-    val rowHeight = 34.dp
-    val cellSize = (style.settings.fontSize * 0.82f).sp
+    val cellWidth = 148.dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(style.surface)
-            .heightIn(max = with(density) { (pageHeightPx * 0.92f).toDp() })
-            .verticalScroll(rememberScrollState()),
+            .horizontalScroll(rememberScrollState()),
     ) {
         block.rows.forEachIndexed { rowIndex, row ->
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(rowHeight)
+                    .heightIn(min = 38.dp)
                     .background(
-                        if (rowIndex == 0) style.border.copy(alpha = 0.35f) else Color.Transparent
+                        if (rowIndex == 0) style.border.copy(alpha = 0.28f) else Color.Transparent
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 row.forEachIndexed { cellIndex, cell ->
                     androidx.compose.material3.Text(
                         text = cell,
-                        fontSize = cellSize,
+                        fontSize = (style.settings.fontSize * 0.82f).sp,
+                        lineHeight = (style.settings.fontSize * 1.22f).sp,
                         color = style.ink,
                         fontWeight = if (rowIndex == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 10.dp),
+                            .width(cellWidth)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                     if (cellIndex < row.lastIndex) {
                         Box(
                             Modifier
                                 .width(1.dp)
-                                .height(rowHeight)
-                                .background(style.border.copy(alpha = 0.5f))
+                                .heightIn(min = 38.dp)
+                                .background(style.border.copy(alpha = 0.45f))
                         )
                     }
                 }
             }
+            if (rowIndex < block.rows.lastIndex) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(style.border.copy(alpha = 0.25f))
+                )
+            }
         }
     }
 }
-
 
 /** Render embedded Markdown SVG locally; scripts and external references are not executed. */
 private fun decodeInlineSvg(source: String, maxWidth: Int): Bitmap? = runCatching {
