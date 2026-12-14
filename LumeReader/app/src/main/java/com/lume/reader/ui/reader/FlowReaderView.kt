@@ -80,6 +80,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.LinkedHashMap
+import java.net.URL
+import java.io.ByteArrayOutputStream
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -886,7 +888,28 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         val key = Key(path, (safeWidth + 63) / 64)
         synchronized(cache) { cache[key]?.let { return it } }
         // 读取源 zip 也可能因个别条目损坏抛异常，必须兜底，否则会击穿渲染协程。
-        val raw = runCatching { read(path) }.getOrNull() ?: return null
+        val raw = runCatching {
+            if (path.startsWith("https://", ignoreCase = true) || path.startsWith("http://", ignoreCase = true)) {
+                val connection = URL(path).openConnection().apply {
+                    connectTimeout = 6_000
+                    readTimeout = 10_000
+                    useCaches = true
+                }
+                connection.getInputStream().use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_SOURCE_BYTES) { "Markdown image is too large" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+            } else read(path)
+        }.getOrNull() ?: return null
         if (raw.size > MAX_SOURCE_BYTES) return null
         val bitmap = runCatching { decodeScaled(raw, safeWidth) }.getOrNull() ?: return null
         synchronized(cache) {
