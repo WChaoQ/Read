@@ -510,7 +510,7 @@ private class RelayoutMemo {
 }
 
 @Composable
-private fun TextReader(
+internal fun TextReader(
     blocks: List<Block>,
     style: ReaderStyle,
     vertical: Boolean,
