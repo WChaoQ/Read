@@ -429,109 +429,70 @@ private fun ContinuousReader(
     bridge: ChapterBridge?,
     modifier: Modifier,
 ) {
-    val density = LocalDensity.current
-    val pageHeightDp = with(density) { pageHeightPx.toDp() }
     val last = pages.lastIndex.coerceAtLeast(0)
-    // 衔接页占据列表最前若干项；其余索引需要减去衔接页数换算成新章内页号。
     val carryPages = bridge?.pages.orEmpty()
     val carryBlocks = bridge?.blocks.orEmpty()
     val bridgeCount = carryPages.size
-    val itemCount = pages.size + bridgeCount
-    fun pageToItem(page: Int) = (page + bridgeCount).coerceIn(0, (itemCount - 1).coerceAtLeast(0))
-    fun itemToPage(item: Int) = (item - bridgeCount).coerceIn(0, last)
-
+    val slices = remember(carryPages, pages) {
+        buildList {
+            carryPages.forEach { page -> page.slices.forEach { add(carryBlocks to it) } }
+            pages.forEach { page -> page.slices.forEach { add(blocks to it) } }
+        }
+    }
+    fun itemToPage(item: Int): Int {
+        var consumed = 0
+        for (index in pages.indices) {
+            val count = pages[index].slices.size
+            if (item < consumed + count) return index
+            consumed += count
+        }
+        return last
+    }
     LaunchedEffect(targetPage, pages, bridgeCount, targetScrollFraction) {
         val target = targetPage ?: return@LaunchedEffect
-        val item = pageToItem(target.coerceIn(0, last))
-        val offset = (targetScrollFraction * itemHeightPx).roundToInt().coerceAtLeast(0)
-        val sameItem = listState.firstVisibleItemIndex == item
-        val sameOffset = abs(listState.firstVisibleItemScrollOffset - offset) <= 2
-        if (!sameItem || !sameOffset) {
-            if (abs(item - listState.firstVisibleItemIndex) <= 2) {
-                listState.animateScrollToItem(item, offset)
-            } else {
-                listState.scrollToItem(item, offset)
-            }
-        }
+        val page = target.coerceIn(0, last)
+        val item = bridgeCount.let { carryPages.sumOf { it.slices.size } } +
+            pages.take(page).sumOf { it.slices.size }
+        if (item in slices.indices) listState.scrollToItem(item)
         onTargetConsumed()
     }
-
-    // 页码变化时才更新进度（低频，才会触发重组与写盘）
-    LaunchedEffect(listState, pages.size, bridgeCount) {
-        snapshotFlow { listState.firstVisibleItemIndex }
-            .distinctUntilChanged()
-            .collect { item -> onPageChanged(itemToPage(item), pages.size) }
+    LaunchedEffect(listState, slices) {
+        snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
+            val page = itemToPage(item)
+            onPageChanged(page, pages.size)
+        }
     }
-
-    // 高频采样：只把「页首内容锚点 + 页内已滚出比例」写进普通字段，
-    // 不触碰任何 Compose State，因此每帧上报都不会引起重组或掉帧。
-    LaunchedEffect(listState, pages, bridgeCount) {
+    LaunchedEffect(listState, slices) {
         snapshotFlow {
             val item = listState.firstVisibleItemIndex
-            val h = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
-            val f = if (h > 0) {
-                (listState.firstVisibleItemScrollOffset.toFloat() / h).coerceIn(0f, 1f)
-            } else 0f
-            item to f
-        }.collect { (item, f) ->
-            val page = itemToPage(item)
-            val a = pages.getOrNull(page)?.slices?.firstOrNull()
-            onScrollSample(a?.blockIndex ?: -1, a?.start ?: 0, f)
+            val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
+            val fraction = if (height > 0) (listState.firstVisibleItemScrollOffset.toFloat() / height).coerceIn(0f, 1f) else 0f
+            item to fraction
+        }.collect { (item, fraction) ->
+            val slice = slices.getOrNull(item)?.second
+            onScrollSample(slice?.blockIndex ?: -1, slice?.start ?: 0, fraction)
         }
     }
-
     LazyColumn(state = listState, modifier = modifier.fillMaxSize()) {
-        items(
-            count = carryPages.size,
-            // Int key 用负数区间，与正常页的 0..n 不冲突；避免滚动时拼接字符串
-            key = { -(it + 1) },
-        ) { index ->
-            val page = carryPages[index]
-            Column(Modifier.fillMaxWidth()) {
-                Box(
+        items(count = slices.size, key = { it }) { index ->
+            val entry = slices[index]
+            val block = entry.first.getOrNull(entry.second.blockIndex)
+            if (block != null) {
+                Column(
                     Modifier
                         .fillMaxWidth()
-                        .height(pageHeightDp)
+                        .padding(horizontal = with(LocalDensity.current) { marginPx.toDp() })
                 ) {
-                    ReaderPage(
-                        page = page,
-                        blocks = carryBlocks,
+                    Spacer(Modifier.height(style.spaceBefore(block)))
+                    BlockView(
+                        block = block,
+                        slice = entry.second,
                         style = style,
-                        pageHeightPx = pageHeightPx,
+                        pageHeightPx = Int.MAX_VALUE / 4,
                         pageWidthPx = pageWidthPx,
-                        marginPx = marginPx,
                         imageLoader = imageLoader,
-                        onTap = { x, y -> onTap(x, y) },
                     )
                 }
-                PageDivider(style)
-            }
-        }
-        items(
-            count = pages.size,
-            key = { it },
-        ) { index ->
-            val page = pages.getOrNull(index)
-            Column(Modifier.fillMaxWidth()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(pageHeightDp)
-                ) {
-                    if (page != null) {
-                        ReaderPage(
-                            page = page,
-                            blocks = blocks,
-                            style = style,
-                            pageHeightPx = pageHeightPx,
-                            pageWidthPx = pageWidthPx,
-                            marginPx = marginPx,
-                            imageLoader = imageLoader,
-                            onTap = { x, y -> onTap(x, y) },
-                        )
-                    }
-                }
-                if (index < last) PageDivider(style)
             }
         }
     }
