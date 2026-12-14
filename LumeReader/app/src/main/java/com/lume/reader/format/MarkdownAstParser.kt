@@ -257,7 +257,7 @@ object MarkdownAstParser {
         while (item != null) {
             if (item.javaClass.simpleName == "ListItem") {
                 val firstParagraph = generateSequence(item.firstChild) { it.next }.firstOrNull { it is Paragraph }
-                val taskMarker = firstParagraph?.let(::findTaskMarker)
+                val taskMarker = findTaskMarker(item)
                 val task = taskMarker?.let { marker ->
                     val checked = runCatching { marker.javaClass.getMethod("isChecked").invoke(marker) as? Boolean }.getOrNull() == true
                     if (checked) "☑" else "☐"
