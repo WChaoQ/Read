@@ -538,7 +538,6 @@ private fun ContinuousReader(
                 }
             }
         }
-        }
     }
 }
 
