@@ -244,7 +244,7 @@ fun NativeReaderView(
     // 连同首个可见项的滚动偏移一起交给新章列表，替换前后画面完全一致。
     fun captureBridge(): ChapterBridge? {
         if (!vertical) return null
-        val carryCount = bridge?.pages?.size ?: 0
+        val carryCount = bridge?.pages.orEmpty().sumOf { it.slices.size }
         val firstPage = (listState.firstVisibleItemIndex - carryCount)
             .coerceIn(0, pages.lastIndex.coerceAtLeast(0))
         val carry = pages.subList(firstPage, pages.size)
