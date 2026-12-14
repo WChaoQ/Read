@@ -39,9 +39,9 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
@@ -311,9 +311,7 @@ fun LibraryScreen(
                 )
             },
             title = { Text("移除书籍") },
-            text = { Text("将把《${book.title}》移出书库。
-
-源文件不会被删除，仍保留在原位置。") },
+            text = { Text("将把《${book.title}》移出书库。\n\n源文件不会被删除，仍保留在原位置。") },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(book)
@@ -382,7 +380,11 @@ private fun LibraryTopBar(
                         )
                     }
                     IconButton(onClick = onSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = "设置",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -709,7 +711,11 @@ private fun LibraryLoading() {
     ) {
         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
         Spacer(Modifier.height(14.dp))
-        Text("正在载入书架…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "正在载入书架…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -741,8 +747,7 @@ private fun EmptyLibrary(onPickFiles: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "支持 Markdown、纯文本、EPUB 与 PDF
-文件只保存在本机，不上传任何地方",
+            "支持 Markdown、纯文本、EPUB 与 PDF\n文件只保存在本机，不上传任何地方",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
