@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.graphics.Color
 import com.lume.reader.data.TocItem
 import org.commonmark.Extension
 import org.commonmark.ext.autolink.AutolinkExtension
@@ -51,7 +52,8 @@ object MarkdownAstParser {
     fun parse(source: String): RichDoc {
         val normalized = source.replace("\r\n", "\n").replace('\r', '\n')
         val svgAssets = linkedMapOf<String, String>()
-        val prepared = extractEmbeddedSvg(normalized, svgAssets)
+        val markExpanded = Regex("""(?is)<mark>(.*?)</mark>""").replace(normalized) { "==" + it.groupValues[1] + "==" }
+        val prepared = extractEmbeddedSvg(markExpanded, svgAssets)
         val document = parser.parse(prepared)
         val blocks = mutableListOf<Block>()
         val toc = mutableListOf<TocItem>()
@@ -271,7 +273,7 @@ object MarkdownAstParser {
         var child = parent.firstChild
         while (child != null) {
             when (child) {
-                is Text -> out.append(child.literal.orEmpty())
+                is Text -> appendTextWithHighlight(out, child.literal.orEmpty())
                 is Code -> {
                     out.pushStyle(SpanStyle(fontFamily = FontFamily.Monospace))
                     out.append(child.literal.orEmpty())
@@ -303,6 +305,24 @@ object MarkdownAstParser {
             }
             child = child.next
         }
+    }
+
+    private fun appendTextWithHighlight(out: AnnotatedString.Builder, value: String) {
+        val matches = Regex("""(?s)==(.+?)==""").findAll(value)
+        var cursor = 0
+        for (match in matches) {
+            if (match.range.first > cursor) out.append(value.substring(cursor, match.range.first))
+            out.pushStyle(
+                SpanStyle(
+                    background = Color(0xFFFFF0A6),
+                    color = Color(0xFF3D3200),
+                )
+            )
+            out.append(match.groupValues[1])
+            out.pop()
+            cursor = match.range.last + 1
+        }
+        if (cursor < value.length) out.append(value.substring(cursor))
     }
 
     private inline fun styled(
