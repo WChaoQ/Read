@@ -19,6 +19,7 @@ class EpubBook private constructor(
     private val zip: ZipChannel,
     private val pfd: ParcelFileDescriptor?,
 ) : Closeable {
+    @Volatile private var closed = false
     private val manifest = LinkedHashMap<String, Item>()
     private val spineIds = mutableListOf<String>()
 
@@ -222,6 +223,7 @@ class EpubBook private constructor(
 
     /** 直接把章节解析成原生排版块，图片路径保留为 zip 内相对路径。带 LRU 缓存。 */
     fun chapterBlocks(index: Int): List<Block> {
+        if (closed) return emptyList()
         // 只在查表/写入时短暂持锁；解压与 HTML 解析是耗时操作，放到锁外，
         // 这样后台预取相邻章不会阻塞当前章的读取（预取与翻章常并发发生）。
         synchronized(chapterCache) { chapterCache[index]?.let { return it } }
@@ -239,7 +241,9 @@ class EpubBook private constructor(
                 } else b
             }
         } else parsed
+        if (closed) return emptyList()
         synchronized(chapterCache) {
+            if (closed) return emptyList()
             // 并发预取可能已经填好同一章，保留先到者，避免重复对象
             chapterCache[index]?.let { return it }
             chapterCache[index] = blocks
@@ -260,13 +264,15 @@ class EpubBook private constructor(
         return r
     }
 
-    fun read(path: String): ByteArray? = resolveName(path)?.let { zip.read(it) }
+    fun read(path: String): ByteArray? =
+        if (closed) null else resolveName(path)?.let { zip.read(it) }
 
     /**
      * 图片比章节正文更容易造成瞬时内存峰值。先检查 ZIP 中声明的解压大小，
      * 超过 32 MiB 的单张资源不进入位图解码链路，避免一次异常图片吃掉大量内存。
      */
     fun readImage(path: String): ByteArray? {
+        if (closed) return null
         val name = resolveName(path) ?: return null
         val size = zip.entrySize(name) ?: return null
         val compressed = zip.entryCompressedSize(name) ?: return null
@@ -301,6 +307,8 @@ class EpubBook private constructor(
     }
 
     override fun close() {
+        if (closed) return
+        closed = true
         synchronized(chapterCache) { chapterCache.clear() }
         synchronized(imageRatioCache) { imageRatioCache.clear() }
         runCatching { zip.close() }
