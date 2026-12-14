@@ -26,7 +26,7 @@ object MarkdownHtmlRenderer {
     fun render(source: String, foreground: String, background: String, accent: String, muted: String): String {
         val body = renderer.render(parser.parse(source))
         val alerts = body.replace(
-            Regex("""<blockquote>\\s*<p>\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)]</p>""", RegexOption.IGNORE_CASE)
+            Regex("""<blockquote>\s*<p>\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)]</p>""", RegexOption.IGNORE_CASE)
         ) { match -> """<blockquote class="alert alert-${match.groupValues[1].lowercase()}">""" }
         return """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
