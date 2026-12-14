@@ -7,7 +7,7 @@ import com.lume.reader.data.TocItem
  * 原生排版的文档模型：解析阶段一次性产出结构化块，渲染阶段只做「块 -> 文本」的布局，
  * 不再生成 HTML、不经过 WebView。
  */
-enum class BlockKind { HEADING, PARAGRAPH, QUOTE, CODE, LIST, RULE, IMAGE, TABLE }
+enum class BlockKind { HEADING, PARAGRAPH, QUOTE, CODE, MATH, LIST, RULE, IMAGE, TABLE }
 
 data class Block(
     val kind: BlockKind,
@@ -34,7 +34,7 @@ data class RichDoc(
     val toc: List<TocItem> = emptyList(),
     val title: String? = null,
     val words: Int = 0,
-    /** 原始 Markdown：供完整 HTML/SVG 渲染器使用；非 Markdown 文档为空。 */
+    /** 原始 Markdown 源文本；非 Markdown 文档为空。 */
     val rawMarkdown: String? = null,
 ) {
     val isEmpty: Boolean get() = blocks.isEmpty()
