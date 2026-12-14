@@ -110,7 +110,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             paper = markdownSettings.paper,
             lineHeight = 1.75f,
             justify = true,
-            margin = 0,
+            margin = MarkdownLayoutDefaults.horizontalMarginDp,
             readMode = 1,
         ) else settings
     }
@@ -685,13 +685,20 @@ internal fun TextReader(
 
         // 阅读器实例创建时的起始页：切章瞬间直接落到目标页
         // （下一章开头 / 上一章末页），不再先显示第 0 页再动画跳过去
-        val initialPage = remember(snapshot.chapterId) {
+        val initialPage = remember(snapshot.chapterId, vertical, pages) {
             val target = seek
-            if (target != null) {
-                val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
-                byAnchor.takeIf { it >= 0 }
-                    ?: (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
-            } else 0
+            when {
+                target != null -> {
+                    val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
+                    byAnchor.takeIf { it >= 0 }
+                        ?: (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
+                }
+                relayout.hasPosition && relayout.blockIndex >= 0 -> {
+                    if (vertical) relayout.blockIndex
+                    else findPageByAnchor(pages, relayout.blockIndex, relayout.offset).coerceAtLeast(0)
+                }
+                else -> 0
+            }
         }
 
         if (pages.isEmpty() && shownBlocks.isEmpty()) {
@@ -710,7 +717,7 @@ internal fun TextReader(
 
         // chapterId 仅在切换章节时变化：阅读器状态随章重建并一次定位到位；
         // 调整字号/行距不改变它，滚动位置得以保留
-        key(snapshot.chapterId) {
+        key(snapshot.chapterId, vertical) {
             // 只在章节重建时取出衔接页；调字号/行距不重算，滚动位置得以保留
             val activeBridge = remember(snapshot.chapterId) { bridgeHolder.value }
             NativeReaderView(
