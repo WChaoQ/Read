@@ -137,12 +137,14 @@ private fun LumeRoot(
         )
         BackHandler {
             readerVm.persistNow()
+            readerVm.releaseSession()
             openBookId = null
         }
         ReaderScreen(
             vm = readerVm,
             onBack = {
                 readerVm.persistNow()
+                readerVm.releaseSession()
                 openBookId = null
             },
         )
