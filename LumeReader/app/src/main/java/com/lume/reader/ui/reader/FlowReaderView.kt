@@ -896,6 +896,7 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
     private data class Key(val path: String, val widthBucket: Int)
 
     private val cache = LinkedHashMap<Key, Bitmap>(8, 0.75f, true)
+    @Volatile private var closed = false
     private var bytes = 0L
     private val maxBytes = 12L * 1024 * 1024
     private companion object {
@@ -904,7 +905,7 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
     }
 
     fun get(path: String, maxWidth: Int): Bitmap? {
-        if (path.isEmpty()) return null
+        if (closed || path.isEmpty()) return null
         // 64px 分档：1px 级的宽度抖动不会让同一张图反复解码。
         // 以 64px 为最小档，避免小图/极窄布局都落到同一个 0 桶。
         val safeWidth = maxWidth.coerceAtLeast(64)
@@ -936,6 +937,11 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         if (raw.size > MAX_SOURCE_BYTES) return null
         val bitmap = runCatching { decodeScaled(raw, safeWidth) }.getOrNull() ?: return null
         synchronized(cache) {
+            // Screen disposal may race a decoder running on Dispatchers.IO.
+            if (closed) {
+                bitmap.recycle()
+                return null
+            }
             // 多个页面可能同时请求同一图片；只保留先入缓存的实例，防止重复计入预算。
             cache[key]?.let { cached ->
                 bitmap.recycle()
@@ -952,8 +958,12 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         return bitmap
     }
 
+    /** Called when the reader leaves composition; in-flight decodes cannot repopulate this cache. */
     fun clear() {
         synchronized(cache) {
+            closed = true
+            // Do not recycle here: a just-disposed Compose draw node may still hold a reference
+            // until the current frame completes. Drop ownership and let GC reclaim native pixels.
             cache.clear()
             bytes = 0L
         }
