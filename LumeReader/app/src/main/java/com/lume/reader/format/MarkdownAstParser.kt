@@ -56,7 +56,7 @@ object MarkdownAstParser {
         val blocks = mutableListOf<Block>()
         val toc = mutableListOf<TocItem>()
         var headingSequence = 0
-        appendBlocks(document, blocks, toc, svgAssets) { headingSequence++ }
+        appendBlocks(document, blocks, toc, svgAssets, nextHeading = { headingSequence++ })
         val title = toc.firstOrNull { it.level == 1 }?.title ?: toc.firstOrNull()?.title
         return RichDoc(
             blocks = blocks,
