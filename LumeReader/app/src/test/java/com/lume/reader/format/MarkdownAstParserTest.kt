@@ -60,7 +60,7 @@ class MarkdownAstParserTest {
 
     @Test
     fun doesNotExtractSvgFromInlineCodeOrFencedCode() {
-        val tick = "\u0060"
+        val tick = 96.toChar().toString()
         val source = tick + "<svg>literal</svg>" + tick + "\n\n" +
             tick.repeat(3) + "html\n<svg>code sample</svg>\n" + tick.repeat(3)
         val doc = MarkdownAstParser.parse(source)
@@ -71,19 +71,20 @@ class MarkdownAstParserTest {
 
     @Test
     fun keepsNestedListParagraphsQuotesAndCode() {
-        val source = """
-            1. First item
-               * Nested item
-                 - Deep item
-               > Nested quote
-               > second quote line
-
-               \u0060\u0060\u0060bash
-               echo nested
-               \u0060\u0060\u0060
-
-               Continuation paragraph.
-        """.trimIndent()
+        val fence = 96.toChar().toString().repeat(3)
+        val source = listOf(
+            "1. First item",
+            "   * Nested item",
+            "     - Deep item",
+            "   > Nested quote",
+            "   > second quote line",
+            "",
+            "   " + fence + "bash",
+            "   echo nested",
+            "   " + fence,
+            "",
+            "   Continuation paragraph.",
+        ).joinToString("\n")
         val doc = MarkdownAstParser.parse(source)
         assertTrue(doc.blocks.any { it.kind == BlockKind.LIST && it.level == 0 })
         assertTrue(doc.blocks.any { it.kind == BlockKind.LIST && it.level >= 1 })
@@ -91,7 +92,6 @@ class MarkdownAstParserTest {
         assertTrue(doc.blocks.any { it.kind == BlockKind.CODE && it.text.text.contains("echo nested") })
         assertTrue(doc.blocks.any { it.kind == BlockKind.PARAGRAPH && it.text.text.contains("Continuation paragraph") })
     }
-
     @Test
     fun parsesDisplayMathAsItsOwnBlock() {
         val doc = MarkdownAstParser.parse("\\$\\$\\\\frac{a}{b}\\$\\$")
