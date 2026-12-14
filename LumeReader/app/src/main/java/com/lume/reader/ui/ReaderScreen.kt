@@ -80,6 +80,7 @@ import com.lume.reader.ui.reader.NativeReaderView
 import com.lume.reader.ui.reader.Page
 import com.lume.reader.ui.reader.PdfReaderView
 import com.lume.reader.ui.reader.MarkdownReaderView
+import com.lume.reader.ui.reader.EpubReaderView
 import com.lume.reader.ui.reader.ReaderStyle
 import com.lume.reader.format.Block
 import com.lume.reader.ui.reader.findPageByAnchor
@@ -285,6 +286,26 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                         imageLoader = imageLoader,
                         topInset = stableTop,
                     )
+                } else if (state.kind == ReaderKind.EPUB) {
+                    EpubReaderView(
+                        blocks = vm.doc.blocks,
+                        style = style,
+                        vertical = settings.readMode == 1,
+                        seek = vm.seekRequest,
+                        anchor = vm.anchorRequest,
+                        onSeekConsumed = onSeekConsumed,
+                        onAnchorConsumed = onAnchorConsumed,
+                        onPosition = onPosition,
+                        onScrollSample = onScrollSample,
+                        onTapCenter = onToggleChrome,
+                        hasPrev = state.chapterIndex > 0,
+                        hasNext = state.chapterIndex < state.chapterCount - 1,
+                        onFlipPastStart = onFlipStart,
+                        onFlipPastEnd = onFlipEnd,
+                        imageLoader = imageLoader,
+                        marginPxDp = settings.margin,
+                        topInset = stableTop,
+                    )
                 } else {
                     TextReader(
                         blocks = vm.doc.blocks,
@@ -297,10 +318,10 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                         onPosition = onPosition,
                         onScrollSample = onScrollSample,
                         onTapCenter = onToggleChrome,
-                        hasPrev = state.kind == ReaderKind.EPUB && state.chapterIndex > 0,
-                        hasNext = state.kind == ReaderKind.EPUB && state.chapterIndex < state.chapterCount - 1,
-                        onFlipPastStart = onFlipStart,
-                        onFlipPastEnd = onFlipEnd,
+                        hasPrev = false,
+                        hasNext = false,
+                        onFlipPastStart = {},
+                        onFlipPastEnd = {},
                         imageLoader = imageLoader,
                         marginPxDp = settings.margin,
                         topInset = stableTop,
