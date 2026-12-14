@@ -2,7 +2,6 @@ package com.lume.reader.ui.reader
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import com.lume.reader.format.Block
 import com.lume.reader.ui.TextReader
@@ -28,7 +27,6 @@ fun MarkdownReaderView(
     onTapCenter: () -> Unit,
     imageLoader: (String, Int) -> Bitmap?,
     topInset: Dp,
-    modifier: Modifier = Modifier,
 ) {
     TextReader(
         blocks = blocks,
