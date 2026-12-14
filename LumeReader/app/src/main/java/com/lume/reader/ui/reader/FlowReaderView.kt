@@ -65,7 +65,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -814,6 +813,7 @@ private fun TableBlockView(block: Block, style: ReaderStyle) {
         block.rows.forEachIndexed { rowIndex, row ->
             Row(
                 modifier = Modifier
+                    .height(IntrinsicSize.Min)
                     .heightIn(min = 38.dp)
                     .background(
                         if (rowIndex == 0) style.border.copy(alpha = 0.28f) else Color.Transparent
@@ -835,7 +835,7 @@ private fun TableBlockView(block: Block, style: ReaderStyle) {
                         Box(
                             Modifier
                                 .width(1.dp)
-                                .heightIn(min = 38.dp)
+                                .fillMaxHeight()
                                 .background(style.border.copy(alpha = 0.45f))
                         )
                     }
