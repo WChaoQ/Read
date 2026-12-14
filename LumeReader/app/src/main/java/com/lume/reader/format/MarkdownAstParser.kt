@@ -35,6 +35,7 @@ import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text
 import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.Parser
+import java.util.Base64
 
 /**
  * Native CommonMark/GFM AST conversion.
@@ -119,6 +120,12 @@ object MarkdownAstParser {
             inlineCode += match.value
             token
         }
+        // Protect TeX regions before CommonMark can consume escaped delimiters
+        // such as \(, \), \[ and \]. Inline/fenced code has already been protected.
+        value = Regex("""(?s)\$\$(.+?)\$\$""").replace(value) { encodeMathToken(it.value) }
+        value = Regex("""(?s)\\\[(.+?)\\\]""").replace(value) { encodeMathToken(it.value) }
+        value = Regex("""(?s)\\\((.+?)\\\)""").replace(value) { encodeMathToken(it.value) }
+        value = Regex("""(?s)(?<!\\)\$(?!\$)(.+?)(?<!\\)\$""").replace(value) { encodeMathToken(it.value) }
         value = Regex("""(?is)<svg\b.*?</svg\s*>""").replace(value) { match ->
             val token = "LUME_NATIVE_SVG_${assets.size}"
             assets[token] = match.value
@@ -191,7 +198,7 @@ object MarkdownAstParser {
         quote: Boolean,
         level: Int,
     ) {
-        val plain = plainText(paragraph).trim()
+        val plain = restoreMathTokens(plainText(paragraph)).trim()
         MathParser.extractDisplay(plain)?.let {
             out += Block(BlockKind.MATH, AnnotatedString(MathParser.render(it)), level = level)
             return
@@ -309,6 +316,19 @@ object MarkdownAstParser {
         }
     }
 
+    private fun encodeMathToken(source: String): String {
+        val encoded = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(source.toByteArray(Charsets.UTF_8))
+        return "LUME_MATH_" + encoded + "_END"
+    }
+
+    private fun restoreMathTokens(source: String): String =
+        Regex("""LUME_MATH_([A-Za-z0-9_-]+)_END""").replace(source) { match ->
+            runCatching {
+                String(Base64.getUrlDecoder().decode(match.groupValues[1]), Charsets.UTF_8)
+            }.getOrDefault(match.value)
+        }
+
     private fun svgRatio(svg: String): Float {
         val viewBox = Regex("""viewBox=["']\s*[-\d.]+[ ,]+[-\d.]+[ ,]+([\d.]+)[ ,]+([\d.]+)""", RegexOption.IGNORE_CASE).find(svg)
         val width = viewBox?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: Regex("""width=["']([\d.]+)""").find(svg)?.groupValues?.getOrNull(1)?.toFloatOrNull()
@@ -328,7 +348,7 @@ object MarkdownAstParser {
 
     private fun appendInlineNode(node: Node, out: AnnotatedString.Builder) {
         when (node) {
-            is Text -> appendTextWithHighlight(out, MathParser.renderInline(node.literal.orEmpty()))
+            is Text -> appendTextWithHighlight(out, MathParser.renderInline(restoreMathTokens(node.literal.orEmpty())))
             is Code -> {
                 out.pushStyle(SpanStyle(fontFamily = FontFamily.Monospace))
                 out.append(node.literal.orEmpty())
