@@ -36,11 +36,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Settings
@@ -51,8 +49,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -95,7 +91,6 @@ import androidx.core.view.WindowInsetsCompat
 import com.lume.reader.data.Book
 import com.lume.reader.data.ReaderSettings
 import com.lume.reader.ui.components.BookCover
-import com.lume.reader.ui.sheets.ThemeDialog
 
 private val filters = listOf("全部", "在读", "Markdown", "文本", "EPUB", "PDF")
 
@@ -116,6 +111,7 @@ private val importMimeTypes = arrayOf(
 @Composable
 fun LibraryScreen(
     books: List<Book>,
+    libraryLoaded: Boolean,
     settings: ReaderSettings,
     importing: Boolean,
     filter: Int,
@@ -131,6 +127,7 @@ fun LibraryScreen(
     onThemeMode: (Int) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onSeed: (Int) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) onImportUris(uris)
@@ -138,7 +135,6 @@ fun LibraryScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showSearch by remember { mutableStateOf(false) }
-    var showTheme by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Book?>(null) }
     val gridState = rememberLazyGridState()
 
@@ -305,16 +301,6 @@ fun LibraryScreen(
         }
     }
 
-    if (showTheme) {
-        ThemeDialog(
-            settings = settings,
-            onDismiss = { showTheme = false },
-            onThemeMode = onThemeMode,
-            onDynamicColor = onDynamicColor,
-            onSeed = onSeed,
-        )
-    }
-
     pendingDelete?.let { book ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -359,8 +345,6 @@ private fun LibraryTopBar(
     onSettings: () -> Unit,
     onToggleView: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-
     Surface(color = containerColor) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             TopAppBar(
@@ -729,6 +713,18 @@ private fun ListBookRow(book: Book, onClick: () -> Unit, onLongClick: () -> Unit
         Column(Modifier.weight(1f)) {
             BookCaption(book)
         }
+    }
+}
+
+@Composable
+private fun LibraryLoading() {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 96.dp, bottom = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("正在载入书架…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

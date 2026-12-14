@@ -22,7 +22,8 @@ class LibraryViewModel(
 ) : ViewModel() {
 
     val books = repo.books
-        .map<List<Book>, List<Book>?> { it }\n        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .map<List<Book>, List<Book>?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val settings = settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
 

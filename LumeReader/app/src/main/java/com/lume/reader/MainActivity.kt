@@ -104,9 +104,19 @@ private fun LumeRoot(
     }
 
     val currentId = openBookId
-    if (currentId == null) {
+    if (currentId == null && showSettings) {
+        SettingsScreen(
+            settings = settings,
+            onBack = { showSettings = false },
+            onThemeMode = libraryVm::setThemeMode,
+            onDynamicColor = libraryVm::setDynamicColor,
+            onSeed = libraryVm::setSeed,
+            onSettings = { showSettings = true },
+        )
+    } else if (currentId == null) {
         LibraryScreen(
             books = books,
+            libraryLoaded = booksState != null,
             settings = settings,
             importing = libraryVm.importing,
             filter = libraryVm.filter,
@@ -121,7 +131,8 @@ private fun LumeRoot(
             onSetLibraryView = libraryVm::setLibraryView,
             onThemeMode = libraryVm::setThemeMode,
             onDynamicColor = libraryVm::setDynamicColor,
-            onSeed = libraryVm::setSeed,\n            onSettings = { showSettings = true },
+            onSeed = libraryVm::setSeed,
+            onSettings = { showSettings = true },
         )
     } else {
         val readerVm: ReaderViewModel = viewModel(

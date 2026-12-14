@@ -5,7 +5,6 @@ package com.lume.reader.ui.reader
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.RectF
 import com.caverock.androidsvg.SVG
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -910,6 +909,7 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
     }
 
     private fun decodeScaled(bytes: ByteArray, maxWidth: Int): Bitmap? {
+        if (looksLikeSvg(bytes)) return decodeSvg(bytes, maxWidth)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
@@ -931,5 +931,35 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+    private fun looksLikeSvg(bytes: ByteArray): Boolean {
+        val head = bytes.take(512).toByteArray().toString(Charsets.UTF_8)
+            .removePrefix("\uFEFF").trimStart()
+        return head.startsWith("<svg", ignoreCase = true) ||
+            (head.startsWith("<?xml", ignoreCase = true) && head.contains("<svg", ignoreCase = true))
+    }
+
+    private fun decodeSvg(bytes: ByteArray, maxWidth: Int): Bitmap? {
+        if (bytes.size > MAX_SOURCE_BYTES) return null
+        val svg = SVG.getFromString(bytes.toString(Charsets.UTF_8))
+        val viewBox = svg.documentViewBox
+        val sourceWidth = (svg.documentWidth.takeIf { it.isFinite() && it > 0f }
+            ?: viewBox?.width()?.takeIf { it > 0f } ?: 512f)
+        val sourceHeight = (svg.documentHeight.takeIf { it.isFinite() && it > 0f }
+            ?: viewBox?.height()?.takeIf { it > 0f } ?: 512f)
+        val scale = (maxWidth * 1.4f / sourceWidth).coerceAtMost(1f)
+        val width = (sourceWidth * scale).toInt().coerceIn(1, 4096)
+        val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
+        if (width.toLong() * height > MAX_BITMAP_PIXELS) return null
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        return try {
+            svg.setDocumentWidth(width.toFloat())
+            svg.setDocumentHeight(height.toFloat())
+            svg.renderToCanvas(Canvas(bitmap))
+            bitmap
+        } catch (error: Exception) {
+            bitmap.recycle()
+            null
+        }
     }
 }
