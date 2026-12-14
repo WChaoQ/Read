@@ -111,7 +111,6 @@ private fun LumeRoot(
             onThemeMode = libraryVm::setThemeMode,
             onDynamicColor = libraryVm::setDynamicColor,
             onSeed = libraryVm::setSeed,
-            onSettings = { showSettings = true },
         )
     } else if (currentId == null) {
         LibraryScreen(

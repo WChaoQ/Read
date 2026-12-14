@@ -124,9 +124,6 @@ fun LibraryScreen(
     onOpen: (Book) -> Unit,
     onDelete: (Book) -> Unit,
     onSetLibraryView: (Int) -> Unit,
-    onThemeMode: (Int) -> Unit,
-    onDynamicColor: (Boolean) -> Unit,
-    onSeed: (Int) -> Unit,
     onSettings: () -> Unit,
 ) {
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -249,7 +246,9 @@ fun LibraryScreen(
                 if (settings.libraryView == 0) 18.dp else 4.dp
             ),
         ) {
-            if (!libraryLoaded) {\n                item(span = { GridItemSpan(maxLineSpan) }) { LibraryLoading() }\n            } else if (books.isEmpty()) {
+            if (!libraryLoaded) {
+                item(span = { GridItemSpan(maxLineSpan) }) { LibraryLoading() }
+            } else if (books.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EmptyLibrary(onPickFiles = { filePicker.launch(importMimeTypes) })
                 }
@@ -312,7 +311,9 @@ fun LibraryScreen(
                 )
             },
             title = { Text("移除书籍") },
-            text = { Text("将把《${book.title}》移出书库。\n\n源文件不会被删除，仍保留在原位置。") },
+            text = { Text("将把《${book.title}》移出书库。
+
+源文件不会被删除，仍保留在原位置。") },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(book)
@@ -380,24 +381,8 @@ private fun LibraryTopBar(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(
-                                Icons.Rounded.Settings,
-                                contentDescription = "设置",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("外观与主题") },
-                                leadingIcon = { Icon(Icons.Rounded.Palette, null) },
-                                onClick = {
-                                    onShowTheme()
-                                    menuOpen = false
-                                },
-                            )
-                        }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -756,7 +741,8 @@ private fun EmptyLibrary(onPickFiles: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "支持 Markdown、纯文本、EPUB 与 PDF\n文件只保存在本机，不上传任何地方",
+            "支持 Markdown、纯文本、EPUB 与 PDF
+文件只保存在本机，不上传任何地方",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
