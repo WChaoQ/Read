@@ -844,7 +844,7 @@ private fun TableBlockView(block: Block, style: ReaderStyle) {
             if (rowIndex < block.rows.lastIndex) {
                 Box(
                     Modifier
-                        .width(cellWidth * block.rows.maxOfOrNull { it.size }?.coerceAtLeast(1).orEmptyCount())
+                        .width(cellWidth * (block.rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1))
                         .height(1.dp)
                         .background(style.border.copy(alpha = 0.25f))
                 )
