@@ -244,8 +244,7 @@ private fun PdfPage(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = (if (fitHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -301,13 +300,13 @@ private fun PdfPage(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = "第 ${index + 1} 页",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().aspectRatio(
+                modifier = if (fitHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(
                     bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
                 ),
             )
         } else {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(ratio),
+                if (fitHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(ratio),
                 contentAlignment = Alignment.Center,
             ) {
                 if (failed) {
