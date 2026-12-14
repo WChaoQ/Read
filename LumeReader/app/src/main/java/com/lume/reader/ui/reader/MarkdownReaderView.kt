@@ -53,7 +53,7 @@ fun MarkdownReaderView(
         onFlipPastStart = {},
         onFlipPastEnd = {},
         imageLoader = imageLoader,
-        marginPxDp = 0,
+        marginPxDp = style.settings.margin,
         topInset = topInset,
     )
 }
