@@ -5,6 +5,7 @@ import org.commonmark.ext.autolink.AutolinkExtension
 import org.commonmark.ext.footnotes.FootnotesExtension
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
 import org.commonmark.ext.gfm.tables.TablesExtension
+import org.commonmark.ext.task.list.items.TaskListItemsExtension
 import org.commonmark.parser.Parser
 import org.commonmark.renderer.html.HtmlRenderer
 
@@ -15,6 +16,7 @@ object MarkdownHtmlRenderer {
         StrikethroughExtension.create(),
         AutolinkExtension.create(),
         FootnotesExtension.create(),
+        TaskListItemsExtension.create(),
     )
     private val parser by lazy { Parser.builder().extensions(extensions).build() }
     private val renderer by lazy {
