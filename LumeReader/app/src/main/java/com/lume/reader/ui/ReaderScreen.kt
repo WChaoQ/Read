@@ -80,6 +80,7 @@ import com.lume.reader.ui.reader.NativeReaderView
 import com.lume.reader.ui.reader.Page
 import com.lume.reader.ui.reader.PdfReaderView
 import com.lume.reader.ui.reader.MarkdownReaderView
+import com.lume.reader.ui.reader.MarkdownLayoutDefaults
 import com.lume.reader.ui.reader.EpubReaderView
 import com.lume.reader.ui.reader.ReaderStyle
 import com.lume.reader.format.Block
@@ -108,7 +109,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             fontFamily = markdownSettings.fontFamily,
             customFont = markdownSettings.customFont,
             paper = markdownSettings.paper,
-            lineHeight = 1.75f,
+            lineHeight = MarkdownLayoutDefaults.lineHeightMultiplier,
             justify = true,
             margin = MarkdownLayoutDefaults.horizontalMarginDp,
             readMode = 1,
