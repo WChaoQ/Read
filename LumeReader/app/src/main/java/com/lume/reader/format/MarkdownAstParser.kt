@@ -102,9 +102,9 @@ object MarkdownAstParser {
                             imageRatio = 0.72f,
                         )
                     } else if (plain.isNotEmpty()) {
-                        val math = plain.startsWith("$") && plain.endsWith("$") && plain.length > 4
+                        val math = plain.startsWith("\$\$") && plain.endsWith("\$\$") && plain.length > 4
                         out += if (math) {
-                            Block(BlockKind.CODE, AnnotatedString(plain.removePrefix("$").removeSuffix("$").trim()), codeLang = "math")
+                            Block(BlockKind.CODE, AnnotatedString(plain.removePrefix("\$\$").removeSuffix("\$\$").trim()), codeLang = "math")
                         } else {
                             Block(if (quote) BlockKind.QUOTE else BlockKind.PARAGRAPH, inline(node))
                         }
@@ -214,20 +214,42 @@ object MarkdownAstParser {
         }
     }
 
+    private fun extractEmbeddedSvg(source: String, assets: MutableMap<String, String>): String {
+        var prepared = Regex("""(?is)<svg\b.*?</svg\s*>""").replace(source) { match ->
+            val marker = "LUME_NATIVE_SVG_\${assets.size}"
+            assets[marker] = match.value
+            "\n\n$marker\n\n"
+        }
+        val dataImage = Regex("""(?is)<img\b[^>]*src=["']data:image/svg\+xml;utf8,([^"']+)["'][^>]*>""")
+        prepared = dataImage.replace(prepared) { match ->
+            val marker = "LUME_NATIVE_SVG_\${assets.size}"
+            val decoded = runCatching { Uri.decode(match.groupValues[1]) }.getOrNull()
+            if (decoded != null && decoded.contains("<svg", ignoreCase = true)) {
+                assets[marker] = decoded
+                "\n\n$marker\n\n"
+            } else match.value
+        }
+        return prepared
+    }
+
     private fun appendHtml(source: String, out: MutableList<Block>) {
         val value = source.trim()
         if (value.isEmpty()) return
-        if (Regex("<svg\\b", RegexOption.IGNORE_CASE).containsMatchIn(value) &&
-            Regex("</svg\s*>", RegexOption.IGNORE_CASE).containsMatchIn(value)
-        ) {
-            out += Block(
-                BlockKind.IMAGE,
-                imageRatio = svgRatio(value),
-                rawContent = value,
-            )
-        } else {
-            // HTML remains visible and copyable as source; it is never executed.
-            out += Block(BlockKind.CODE, AnnotatedString(value), codeLang = "html")
+        val text = value
+            .replace(Regex("""(?i)<br\s*/?>"""), "\n")
+            .replace(Regex("""(?i)</p\s*>"""), "\n")
+            .replace(Regex("""(?i)<li\b[^>]*>"""), "• ")
+            .replace(Regex("""(?s)<!--.*?-->"""), "")
+            .replace(Regex("""<[^>]+>"""), "")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .trim()
+        if (text.isNotBlank()) {
+            val details = value.contains("<details", ignoreCase = true)
+            out += Block(if (details) BlockKind.QUOTE else BlockKind.PARAGRAPH, AnnotatedString(text))
         }
     }
 
