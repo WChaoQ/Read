@@ -61,6 +61,7 @@ fun TopProgressRow(
     muted: Color,
     accent: Color,
     expanded: Boolean,
+    continuous: Boolean = false,
     onClick: () -> Unit,
 ) {
     val progress = state.progress.coerceIn(0f, 1f)
@@ -97,7 +98,7 @@ fun TopProgressRow(
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            progressLabel(state),
+            progressLabel(state, continuous),
             fontSize = 11.sp,
             color = muted,
             maxLines = 1,
@@ -112,13 +113,15 @@ fun TopProgressRow(
     }
 }
 
-private fun progressLabel(state: ReaderState): String = when (state.kind) {
+private fun progressLabel(state: ReaderState, continuous: Boolean): String = when (state.kind) {
     ReaderKind.PDF -> "${state.pageIndex + 1} / ${state.pageCount} 页"
     ReaderKind.EPUB -> {
         val pagePart = if (state.totalPages > 0) "${state.pageIndex + 1} / ${state.totalPages} 页 · " else ""
         "$pagePart${state.chapterIndex + 1} / ${state.chapterCount.coerceAtLeast(1)} 章"
     }
-    ReaderKind.TEXT -> if (state.totalPages > 0) {
+    ReaderKind.TEXT -> if (continuous) {
+        "连续滚动"
+    } else if (state.totalPages > 0) {
         "${state.pageIndex + 1} / ${state.totalPages} 页"
     } else {
         "${state.chapterCount} 个章节"
