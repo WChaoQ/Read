@@ -1,6 +1,8 @@
 package com.lume.reader.ui
 
 import android.app.Activity
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -111,8 +113,21 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
         ReaderStyle(effectiveSettings, paper, family)
     }
     val imageCache = remember(vm) { EpubImageCache { path -> vm.imageBytes(path) } }
-    DisposableEffect(imageCache) {
-        onDispose { imageCache.clear() }
+    DisposableEffect(appContext, imageCache) {
+        val memoryCallbacks = object : ComponentCallbacks2 {
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+            override fun onLowMemory() {
+                imageCache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+            }
+            override fun onTrimMemory(level: Int) {
+                imageCache.trimMemory(level)
+            }
+        }
+        appContext.registerComponentCallbacks(memoryCallbacks)
+        onDispose {
+            appContext.unregisterComponentCallbacks(memoryCallbacks)
+            imageCache.clear()
+        }
     }
 
     // 稳定的回调引用：翻页 / 滚动只更新进度时，EpubBlockReader 的入参全部不变，

@@ -250,7 +250,7 @@ class EpubBook private constructor(
 
     /**
      * 图片比章节正文更容易造成瞬时内存峰值。先检查 ZIP 中声明的解压大小，
-     * 超过 32 MiB 的单张资源不进入位图解码链路，避免一次异常图片吃掉大量内存。
+     * 超过 16 MiB 的单张资源不进入位图解码链路，避免一次异常图片吃掉大量内存。
      */
     fun readImage(path: String): ByteArray? {
         if (closed) return null
@@ -267,9 +267,7 @@ class EpubBook private constructor(
         if (name in zip.names) return name
         val decoded = percentDecode(name)
         if (decoded in zip.names) return decoded
-        return zip.names.firstOrNull {
-            it.equals(name, ignoreCase = true) || it.equals(decoded, ignoreCase = true)
-        }
+        return zip.findNameIgnoreCase(name) ?: zip.findNameIgnoreCase(decoded)
     }
 
     fun mimeOf(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
@@ -339,7 +337,7 @@ class EpubBook private constructor(
     private fun safeText(parser: XmlPullParser): String? = runCatching { parser.nextText() }.getOrNull()
 
     companion object {
-        private const val MAX_IMAGE_ENTRY_BYTES = 24L * 1024L * 1024L
+        private const val MAX_IMAGE_ENTRY_BYTES = 16L * 1024L * 1024L
 
         fun open(pfd: ParcelFileDescriptor): EpubBook {
             val channel = FileInputStream(pfd.fileDescriptor).channel
