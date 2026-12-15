@@ -231,16 +231,9 @@ class EpubBook private constructor(
         val raw = read(chapter.path)?.let { EpubTextDecoder.decode(it) } ?: return emptyList()
         val dir = chapter.path.substringBeforeLast('/', "")
         val parsed = HtmlBlocks.parse(raw, dir)
-        // 补上图片真实高宽比：默认 0.66 会把竖图压扁、横图拉高，分页预留与显示都会错
-        val blocks = if (parsed.any { it.kind == BlockKind.IMAGE }) {
-            parsed.map { b ->
-                val p = b.imagePath
-                if (b.kind == BlockKind.IMAGE && !p.isNullOrEmpty()) {
-                    val r = imageRatioOf(p)
-                    if (r > 0f) b.copy(imageRatio = r) else b
-                } else b
-            }
-        } else parsed
+        // 不在章节解析/预加载阶段逐张读取图片文件头。
+        // 图片进入可视区域后由 EpubImageCache 解码，并依据位图真实比例修正显示高度。
+        val blocks = parsed
         if (closed) return emptyList()
         synchronized(chapterCache) {
             if (closed) return emptyList()
