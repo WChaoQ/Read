@@ -523,11 +523,11 @@ private fun ContinuousReader(
             val block = entry?.blocks?.getOrNull(entry.slice.blockIndex)
             if (entry != null && block != null) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = horizontalMargin)) {
-                    if (index > 0) {
-                        Spacer(Modifier.height(style.spaceBefore(block)))
-                    } else if (carryCount > 0) {
-                        // 新章节与上一章节尾部之间保留明确留白。
+                    if (carryCount > 0 && index == carryCount) {
+                        // 旧章尾部衔接内容与新章正文之间保留明确留白。
                         Spacer(Modifier.height(28.dp))
+                    } else if (index > 0) {
+                        Spacer(Modifier.height(style.spaceBefore(block)))
                     }
                     BlockView(
                         block = block,
