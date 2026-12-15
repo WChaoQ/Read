@@ -279,27 +279,6 @@ class LibraryRepository(private val context: Context) {
         }
     }
 
-    suspend fun toggleBookmark(book: Book, bookmark: Bookmark): Boolean = withContext(Dispatchers.IO) {
-        var added = false
-        mutate { list ->
-            val index = list.indexOfFirst { it.id == book.id }
-            if (index >= 0) {
-                val current = list[index]
-                val existing = current.bookmarks.indexOfFirst {
-                    it.chapterIndex == bookmark.chapterIndex && kotlin.math.abs(it.progress - bookmark.progress) < 0.01f
-                }
-                val updated = if (existing >= 0) {
-                    current.bookmarks.toMutableList().also { it.removeAt(existing) }
-                } else {
-                    added = true
-                    (current.bookmarks + bookmark).sortedBy { it.chapterIndex * 1000 + it.progress * 1000 }
-                }
-                list[index] = current.copy(bookmarks = updated)
-            }
-        }
-        added
-    }
-
     /** 只把书移出书库并清理封面缓存，源文件保持原样。 */
     suspend fun delete(book: Book) = withContext(Dispatchers.IO) {
         runCatching { coverOf(book)?.delete() }
