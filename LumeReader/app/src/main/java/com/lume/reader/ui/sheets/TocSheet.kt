@@ -76,10 +76,10 @@ fun TocSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.background,
     ) {
         Column(
-            Modifier.fillMaxHeight(0.78f).background(MaterialTheme.colorScheme.surfaceContainerLow)
+            Modifier.fillMaxHeight(0.78f).background(MaterialTheme.colorScheme.background)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, bottom = 10.dp),
@@ -130,7 +130,7 @@ private fun TocRow(
     val accent = MaterialTheme.colorScheme.primary
     Row(
         Modifier.fillMaxWidth()
-            .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .clickable(onClick = onRowClick)
             .padding(start = (16 + depth.coerceAtMost(5) * 16).dp, top = 10.dp, end = 18.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -155,7 +155,7 @@ private fun TocRow(
             item.title,
             style = if (depth == 0) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
             fontWeight = if (hasChildren && depth == 0) FontWeight.SemiBold else null,
-            color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
