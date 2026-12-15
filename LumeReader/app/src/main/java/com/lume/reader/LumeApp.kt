@@ -32,7 +32,7 @@ class LumeViewModelFactory(private val container: AppContainer, private val book
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
             modelClass.isAssignableFrom(LibraryViewModel::class.java) ->
-                LibraryViewModel(container.library, container.settings) as T
+                LibraryViewModel(container.library, container.settings, container.fonts) as T
 
             modelClass.isAssignableFrom(ReaderViewModel::class.java) ->
                 ReaderViewModel(container.library, container.settings, container.fonts, bookId ?: error("缺少书籍 ID")) as T
