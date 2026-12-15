@@ -104,14 +104,11 @@ fun ReaderSettingsSheet(
     onLineHeight: (Float) -> Unit,
     onMargin: (Int) -> Unit,
     onFontFamily: (Int) -> Unit,
-    onReadMode: (Int) -> Unit,
     onPaper: (Int) -> Unit,
     onJustify: (Boolean) -> Unit,
-    onKeepAwake: (Boolean) -> Unit,
     onSelectFont: (String?) -> Unit,
     onImportFont: (Uri, (String?) -> Unit) -> Unit,
     onDeleteFont: (String) -> Unit,
-    showReadMode: Boolean = true,
     showLineHeight: Boolean = true,
     showMargin: Boolean = true,
     showJustify: Boolean = true,
@@ -171,32 +168,6 @@ fun ReaderSettingsSheet(
                     .padding(top = 14.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                if (showReadMode) {
-                // ---------------------------------------------------------- 阅读方式
-                SectionLabel(Icons.Rounded.AutoStories, "阅读方式")
-                SettingsCard {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            listOf("左右翻页", "上下滚动").forEachIndexed { index, label ->
-                                SegmentedButton(
-                                    selected = settings.readMode == index,
-                                    onClick = { onReadMode(index) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
-                                    label = { Text(label, fontSize = 13.sp) },
-                                )
-                            }
-                        }
-                        Text(
-                            "上下滚动为连续阅读，只靠滑动翻页；左右翻页可点击屏幕两侧。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
-                }
-
-                }
-
                 // ---------------------------------------------------------- 文字与排版
                 SectionLabel(Icons.Rounded.FormatSize, "文字与排版")
                 SettingsCard {
