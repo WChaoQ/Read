@@ -188,6 +188,7 @@ fun rememberPages(
 @Composable
 fun NativeReaderView(
     blocks: List<Block>,
+    chapterStartIndices: Set<Int> = emptySet(),
     pages: List<Page>,
     style: ReaderStyle,
     pageHeightPx: Int,
@@ -291,6 +292,7 @@ fun NativeReaderView(
         if (vertical) {
             ContinuousReader(
                 blocks = blocks,
+                chapterStartIndices = chapterStartIndices,
                 style = style,
                 pageHeightPx = pageHeightPx,
                 pageWidthPx = pageWidthPx,
@@ -450,6 +452,7 @@ private fun PagerReader(
 @Composable
 private fun ContinuousReader(
     blocks: List<Block>,
+    chapterStartIndices: Set<Int>,
     style: ReaderStyle,
     pageHeightPx: Int,
     pageWidthPx: Int,
@@ -589,8 +592,9 @@ private fun ContinuousReader(
             val block = entry?.blocks?.getOrNull(entry.slice.blockIndex)
             if (entry != null && block != null) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = horizontalMargin)) {
-                    if (carryCount > 0 && index == carryCount) {
-                        // 旧章尾部衔接内容与新章正文之间保留明确留白。
+                    val blockIndex = index - carryCount
+                    if (blockIndex in chapterStartIndices) {
+                        // 章节只是同一条滚动流中的自然分段，不重置列表或滚动偏移。
                         Spacer(Modifier.height(28.dp))
                     } else if (index > 0) {
                         Spacer(Modifier.height(style.spaceBefore(block)))
