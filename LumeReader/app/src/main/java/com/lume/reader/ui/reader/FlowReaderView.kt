@@ -989,13 +989,13 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
     private var bytes = 0L
     // 避免图片密集章节在切章时同时解码大量大图；两个并发足以维持滚动预取。
     private val decodePermits = java.util.concurrent.Semaphore(2)
-    // 以应用可用堆的 1/16 作为预算，并设置 8–24 MiB 上下限：
-    // 图片章节可保留更多相邻页位图，低内存设备仍不会无限扩张。
-    private val maxBytes = (Runtime.getRuntime().maxMemory() / 16L)
-        .coerceIn(8L * 1024 * 1024, 24L * 1024 * 1024)
+    // 以应用可用堆的 1/24 作为预算，并设置 4–12 MiB 上下限；
+    // 避免在低内存设备上仅缓存就长期占用过多 native bitmap 内存。
+    private val maxBytes = (Runtime.getRuntime().maxMemory() / 24L)
+        .coerceIn(4L * 1024 * 1024, 12L * 1024 * 1024)
     private companion object {
-        const val MAX_SOURCE_BYTES = 24 * 1024 * 1024
-        const val MAX_BITMAP_PIXELS = 4_000_000L
+        const val MAX_SOURCE_BYTES = 16 * 1024 * 1024
+        const val MAX_BITMAP_PIXELS = 2_500_000L
     }
 
     fun get(path: String, maxWidth: Int): Bitmap? {
@@ -1062,6 +1062,26 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         }
     }
 
+    /** React to Android memory pressure without closing the cache for the next frame/session. */
+    fun trimMemory(level: Int) {
+        synchronized(cache) {
+            if (closed) return
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+            ) {
+                cache.clear()
+                bytes = 0L
+            } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
+                val target = maxBytes / 2
+                while (bytes > target && cache.isNotEmpty()) {
+                    val eldest = cache.entries.iterator().next()
+                    bytes -= eldest.value.allocationByteCount
+                    cache.remove(eldest.key)
+                }
+            }
+        }
+    }
+
     /** Called when the reader leaves composition; in-flight decodes cannot repopulate this cache. */
     fun clear() {
         synchronized(cache) {
@@ -1098,7 +1118,7 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
     private fun looksLikeSvg(bytes: ByteArray): Boolean {
-        val head = bytes.take(512).toByteArray().toString(Charsets.UTF_8)
+        val head = String(bytes, 0, minOf(bytes.size, 512), Charsets.UTF_8)
             .removePrefix("\uFEFF").trimStart()
         return head.startsWith("<svg", ignoreCase = true) ||
             (head.startsWith("<?xml", ignoreCase = true) && head.contains("<svg", ignoreCase = true))
