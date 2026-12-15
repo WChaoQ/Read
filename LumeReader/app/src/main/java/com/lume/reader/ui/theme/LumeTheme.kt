@@ -1,11 +1,8 @@
 package com.lume.reader.ui.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -16,8 +13,7 @@ import androidx.core.view.WindowCompat
 @Composable
 fun LumeTheme(
     themeMode: Int = 0,
-    dynamic: Boolean = false,
-    seedIndex: Int = 0,
+    themeColor: String = "#456B58",
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -27,14 +23,8 @@ fun LumeTheme(
         else -> systemDark
     }
     val context = LocalContext.current
-    val seed = SeedColors[seedIndex.mod(SeedColors.size)].second
-    val scheme = remember(dark, dynamic, seed, context) {
-        if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        } else {
-            schemeFor(seed, dark)
-        }
-    }
+    val seed = remember(themeColor) { runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(themeColor)) }.getOrDefault(SeedColors.first().second) }
+    val scheme = remember(dark, seed) { schemeFor(seed, dark) }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
