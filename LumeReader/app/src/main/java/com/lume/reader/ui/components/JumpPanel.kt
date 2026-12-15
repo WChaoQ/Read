@@ -44,8 +44,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lume.reader.vm.JumpMath
-import com.lume.reader.vm.ReaderKind
 import com.lume.reader.vm.ReaderState
 import kotlin.math.roundToInt
 
@@ -113,19 +111,9 @@ fun TopProgressRow(
     }
 }
 
-private fun progressLabel(state: ReaderState, continuous: Boolean): String = when (state.kind) {
-    ReaderKind.PDF -> "${state.pageIndex + 1} / ${state.pageCount} 页"
-    ReaderKind.EPUB -> {
-        val pagePart = if (state.totalPages > 0) "${state.pageIndex + 1} / ${state.totalPages} 页 · " else ""
-        "$pagePart${state.chapterIndex + 1} / ${state.chapterCount.coerceAtLeast(1)} 章"
-    }
-    ReaderKind.TEXT -> if (continuous) {
-        "连续滚动"
-    } else if (state.totalPages > 0) {
-        "${state.pageIndex + 1} / ${state.totalPages} 页"
-    } else {
-        "${state.chapterCount} 个章节"
-    }
+private fun progressLabel(state: ReaderState, continuous: Boolean): String {
+    val pagePart = if (state.totalPages > 0) "${state.pageIndex + 1} / ${state.totalPages} 页 · " else ""
+    return "$pagePart${state.chapterIndex + 1} / ${state.chapterCount.coerceAtLeast(1)} 章"
 }
 
 /**
@@ -146,17 +134,18 @@ fun JumpPanel(
     onDismiss: () -> Unit,
     onJump: (Int) -> Unit,
 ) {
-    val total = JumpMath.total(state)
-    val unit = JumpMath.unit(state.kind)
+    val total = state.chapterCount.coerceAtLeast(1)
+    val unit = "章"
+    val currentNumber = (state.chapterIndex + 1).coerceIn(1, total)
     // 输入框是唯一数据源：拖动滑块时把比例量化成页码/章号写回文本，
     // 确认时按整页/整章精确跳转，两者始终一致，不会出现一页误差。
     // key 绑定「当前位置 + 总量」：重新打开面板（或排版完成总量变化）时回到真实进度，
     // 而拖动期间这些 key 不变，输入不会被中途重置。
-    var numberText by remember(JumpMath.currentNumber(state), total, state.kind) {
-        mutableStateOf(JumpMath.currentNumber(state).toString())
+    var numberText by remember(currentNumber, total) {
+        mutableStateOf(currentNumber.toString())
     }
     val number = numberText.toIntOrNull()?.coerceIn(1, total)
-    val draftRatio = number?.let { JumpMath.numberToRatio(it, total, state.kind) } ?: 0f
+    val draftRatio = number?.let { (it - 1).toFloat() / total } ?: 0f
 
     fun jump(n: Int) {
         onJump(n)
@@ -225,7 +214,7 @@ fun JumpPanel(
         Slider(
             value = draftRatio,
             // 只更新预览：松手不跳页，必须点「跳转」才生效
-            onValueChange = { numberText = JumpMath.ratioToNumber(it, total, state.kind).toString() },
+            onValueChange = { numberText = (it * total).roundToInt().coerceIn(0, total - 1).plus(1).toString() },
             colors = SliderDefaults.colors(
                 thumbColor = accent,
                 activeTrackColor = accent,
