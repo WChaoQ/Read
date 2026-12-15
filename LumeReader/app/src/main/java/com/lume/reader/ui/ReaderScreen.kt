@@ -450,7 +450,7 @@ private class RelayoutMemo {
 }
 
 @Composable
-internal fun TextReader(
+internal fun EpubBlockReader(
     blocks: List<Block>,
     style: ReaderStyle,
     vertical: Boolean,
