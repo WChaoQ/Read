@@ -8,7 +8,6 @@ import androidx.lifecycle.viewModelScope
 import android.net.Uri
 import com.lume.reader.data.Book
 import com.lume.reader.data.BookFormat
-import com.lume.reader.data.Bookmark
 import com.lume.reader.data.FontStore
 import com.lume.reader.data.LibraryRepository
 import com.lume.reader.data.ReaderSettings
@@ -339,18 +338,6 @@ class ReaderViewModel(
         if (item.navigable) openChapter(item.chapterIndex, anchorId = item.fragment.takeIf { it.isNotBlank() })
     }
 
-    /** 书签跳转：一次到位，直接落到目标章节与章内位置。 */
-    fun openBookmark(mark: Bookmark) {
-        val maxIndex = (epub?.chapters?.size ?: 1) - 1
-        val index = mark.chapterIndex.coerceIn(0, maxIndex)
-        pendingRestoreChapter = index
-        pendingRestoreRatio = mark.chapterProgress.coerceIn(0f, 1f)
-        pendingRestoreAnchorBlock = -1
-        pendingRestoreAnchorOffset = 0
-        pendingRestoreScrollFraction = 0f
-        openChapter(index, restore = true)
-    }
-
     fun consumeAnchor(): String? {
         val a = anchorRequest
         anchorRequest = null
@@ -497,46 +484,6 @@ class ReaderViewModel(
             book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
             lastAnchorBlock, lastAnchorOffset, lastScrollFraction,
         )
-    }
-
-    // ------------------------------------------------------------------ 书签
-
-    fun currentBookmark(): Bookmark {
-        val s = state
-        val label = s.chapterTitles.getOrNull(s.chapterIndex)?.take(24) ?: "第 ${s.chapterIndex + 1} 章"
-        return Bookmark(
-            label = label,
-            chapterIndex = s.chapterIndex,
-            progress = s.progress,
-            chapterProgress = lastChapterRatio,
-            createdAt = System.currentTimeMillis(),
-        )
-    }
-
-    fun isBookmarked(): Boolean {
-        val s = state
-        val list = s.book?.bookmarks ?: return false
-        return list.any { it.chapterIndex == s.chapterIndex && abs(it.progress - s.progress) < 0.02f }
-    }
-
-    fun toggleBookmark(onResult: (Boolean) -> Unit) {
-        val book = state.book ?: return
-        val mark = currentBookmark()
-        viewModelScope.launch {
-            val added = repo.toggleBookmark(book, mark)
-            val fresh = repo.snapshot().firstOrNull { it.id == book.id }
-            state = state.copy(book = fresh ?: book)
-            onResult(added)
-        }
-    }
-
-    fun removeBookmark(mark: Bookmark) {
-        val book = state.book ?: return
-        viewModelScope.launch {
-            val fresh = book.copy(bookmarks = book.bookmarks.filterNot { it.createdAt == mark.createdAt })
-            repo.update(fresh)
-            state = state.copy(book = fresh)
-        }
     }
 
     fun updateSetting(block: suspend (SettingsRepository) -> Unit) {
