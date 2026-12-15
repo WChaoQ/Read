@@ -11,23 +11,16 @@ import com.lume.reader.data.BookFormat
 import com.lume.reader.data.Bookmark
 import com.lume.reader.data.FontStore
 import com.lume.reader.data.LibraryRepository
-import com.lume.reader.data.MarkdownSettings
-import com.lume.reader.data.PdfSettings
 import com.lume.reader.data.ReaderSettings
 import com.lume.reader.data.SettingsRepository
 import com.lume.reader.data.TocItem
 import com.lume.reader.format.EpubBook
-import com.lume.reader.format.MarkdownAstParser
-import com.lume.reader.format.PdfBook
 import com.lume.reader.format.RichDoc
-import com.lume.reader.format.TxtParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -36,7 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class ReaderKind { TEXT, EPUB, PDF }
+enum class ReaderKind { EPUB }
 
 /**
  * 落盘去重的键。旧的写法只比较「全书进度 + 章号」并加 0.0002 的模糊阈值：
@@ -58,19 +51,16 @@ data class ReaderState(
     val book: Book? = null,
     val loading: Boolean = true,
     val error: String? = null,
-    val kind: ReaderKind = ReaderKind.TEXT,
+    val kind: ReaderKind = ReaderKind.EPUB,
     val toc: List<TocItem> = emptyList(),
     /** 章节标题表：目录改成树形后条目数不再等于章节数，标题栏与书签不能再查 toc。 */
     val chapterTitles: List<String> = emptyList(),
     /** 章节 / 页数总量，供翻章边界与底部「第 N / M 章」显示。 */
     val chapterCount: Int = 0,
     val chapterIndex: Int = 0,
-    val pageCount: Int = 0,
     val totalPages: Int = 0,
     val pageIndex: Int = 0,
     val progress: Float = 0f,
-    /** PDF 恢复时的页内滚动比例；文本类通过 [SeekTarget] 传递。 */
-    val restoreScrollFraction: Float = 0f,
 )
 
 /**
@@ -83,15 +73,6 @@ data class SeekTarget(
     val anchorOffset: Int = 0,
     val scrollFraction: Float = 0f,
 )
-
-/** 仅 PDF 需要命令通道，文本类内容由预分页后的 Pager 自行管理。 */
-sealed interface ReaderCommand {
-    data class PdfPage(
-        val page: Int,
-        val scrollFraction: Float = 0f,
-        val animated: Boolean = true,
-    ) : ReaderCommand
-}
 
 class ReaderViewModel(
     private val repo: LibraryRepository,
@@ -115,7 +96,6 @@ class ReaderViewModel(
     fun deleteFont(name: String) {
         viewModelScope.launch {
             if (settings.customFont == name) settingsRepo.setCustomFont(null)
-            if (markdownSettings.customFont == name) settingsRepo.setMarkdownCustomFont(null)
             fonts.delete(name)
             importedFonts = fonts.list()
         }
@@ -136,12 +116,6 @@ class ReaderViewModel(
     var settings by mutableStateOf(ReaderSettings())
         private set
 
-    var markdownSettings by mutableStateOf(MarkdownSettings())
-        private set
-
-    var pdfSettings by mutableStateOf(PdfSettings())
-        private set
-
     /** 当前章节的结构化内容；UI 依据它做预分页。 */
     var doc by mutableStateOf(RichDoc())
         private set
@@ -153,14 +127,6 @@ class ReaderViewModel(
     /** 打开展开后的目录锚点跳转请求。 */
     var anchorRequest by mutableStateOf<String?>(null)
         private set
-
-    var pdf: PdfBook? = null
-        private set
-
-    val commands = MutableSharedFlow<ReaderCommand>(
-        extraBufferCapacity = 8,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
 
     private var epub: EpubBook? = null
     private var pendingRestoreChapter: Int = -1
@@ -194,32 +160,7 @@ class ReaderViewModel(
                 if (!settingsReady.isCompleted) settingsReady.complete(Unit)
             }
         }
-        viewModelScope.launch { markdownSettingsFlow() }
-        viewModelScope.launch { pdfSettingsFlow() }
         loadJob = viewModelScope.launch { load() }
-    }
-
-    private suspend fun markdownSettingsFlow() {
-        settingsRepo.markdownSettings.collectLatest { markdownSettings = it }
-    }
-
-    private suspend fun pdfSettingsFlow() {
-        settingsRepo.pdfSettings.collectLatest { pdfSettings = it }
-    }
-
-    fun updateMarkdownSetting(block: suspend (SettingsRepository) -> Unit) {
-        viewModelScope.launch { block(settingsRepo) }
-    }
-
-    fun updatePdfSetting(block: suspend (SettingsRepository) -> Unit) {
-        viewModelScope.launch { block(settingsRepo) }
-    }
-
-    fun selectMarkdownFont(name: String?) {
-        viewModelScope.launch {
-            if (name != null) withContext(Dispatchers.IO) { fonts.typeface(name) }
-            settingsRepo.setMarkdownCustomFont(name)
-        }
     }
 
     // ------------------------------------------------------------------ 加载
@@ -235,11 +176,8 @@ class ReaderViewModel(
             // 挂起等待设置的首个值已写入 settings，避免轮询唤醒。
             withTimeoutOrNull(600) { settingsReady.await() }
 
-            when (book.type) {
-                BookFormat.MD, BookFormat.TXT -> loadText(book)
-                BookFormat.EPUB -> loadEpub(book)
-                BookFormat.PDF -> loadPdf(book)
-            }
+            if (book.type != BookFormat.EPUB) error("当前版本仅支持 EPUB 文件")
+            loadEpub(book)
             // 书籍已成功打开时，阅读历史写入失败不应覆盖正文并显示错误页。
             try {
                 repo.markOpened(book.id)
@@ -253,31 +191,6 @@ class ReaderViewModel(
         } catch (error: Exception) {
             state = state.copy(loading = false, error = error.message?.takeIf { it.isNotBlank() } ?: "打开失败")
         }
-    }
-
-    private suspend fun loadText(book: Book) {
-        val parsed = withContext(Dispatchers.IO) {
-            // 流式解码：不再把整份文件读成字节数组再转字符串，降低打开大文本时的内存峰值
-            val text = repo.readText(book)
-                ?: error("无法读取源文件，可能已被移动或删除，请重新导入")
-            if (book.type == BookFormat.MD) MarkdownAstParser.parse(text) else TxtParser.parse(text)
-        }
-        doc = parsed
-        state = state.copy(
-            kind = ReaderKind.TEXT,
-            toc = parsed.toc,
-            chapterTitles = emptyList(),
-            chapterCount = parsed.toc.size,
-            loading = false,
-            progress = book.progress,
-            book = book,
-            chapterIndex = 0,
-        )
-        // 用持久化的内容锚点恢复：与本次分页的页数、字号、屏幕尺寸无关
-        lastAnchorBlock = book.anchorBlock
-        lastAnchorOffset = book.anchorOffset
-        lastScrollFraction = book.scrollFraction
-        seekRequest = SeekTarget(book.progress, book.anchorBlock, book.anchorOffset, book.scrollFraction)
     }
 
     private suspend fun loadEpub(book: Book) {
@@ -311,35 +224,6 @@ class ReaderViewModel(
         pendingRestoreAnchorOffset = book.anchorOffset
         pendingRestoreScrollFraction = book.scrollFraction
         openChapter(index, restore = true)
-    }
-
-    private suspend fun loadPdf(book: Book) {
-        val pfd = withContext(Dispatchers.IO) {
-            repo.openPfd(book) ?: error("无法读取源文件，可能已被移动或删除，请重新导入")
-        }
-        val doc = withContext(Dispatchers.IO) { PdfBook.open(pfd) }
-        pdf = doc
-        val page = (book.progress * doc.pageCount).roundToInt().coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0))
-        // PDF 没有内嵌目录，按页给出导航条目（chapterIndex 即页码），不要再显示空的「页码 · 0」
-        val pageToc = (0 until doc.pageCount).map { i ->
-            TocItem(title = "第 ${i + 1} 页", level = 0, anchor = "pdf$i", chapterIndex = i)
-        }
-        state = state.copy(
-            kind = ReaderKind.PDF,
-            toc = pageToc,
-            chapterCount = doc.pageCount,
-            pageCount = doc.pageCount,
-            totalPages = doc.pageCount,
-            pageIndex = page,
-            loading = false,
-            book = book,
-            progress = if (doc.pageCount == 0) 0f else page.toFloat() / doc.pageCount,
-            restoreScrollFraction = book.scrollFraction,
-        )
-        lastAnchorBlock = -1
-        lastAnchorOffset = 0
-        lastScrollFraction = book.scrollFraction
-        commands.tryEmit(ReaderCommand.PdfPage(page, book.scrollFraction, animated = false))
     }
 
     // ------------------------------------------------------------------ 章节
@@ -413,7 +297,6 @@ class ReaderViewModel(
                     // 清空旧章页码：否则新章恰好也停在第 0 页、页数又相同时，
                     // onPagePosition 会误判「位置没变」而跳过进度更新
                     pageIndex = 0,
-                    totalPages = 0,
                     progress = ((target + ratio) / book.chapters.size).coerceIn(0f, 1f),
                 )
                 seekRequest = SeekTarget(ratio, anchorBlock, anchorOffset, scrollFraction)
@@ -458,32 +341,19 @@ class ReaderViewModel(
     }
 
     fun goToToc(item: TocItem) {
-        when (state.kind) {
-            ReaderKind.EPUB -> if (item.navigable) {
-                openChapter(item.chapterIndex, anchorId = item.fragment.takeIf { it.isNotBlank() })
-            }
-            ReaderKind.TEXT -> anchorRequest = item.anchor
-            // 页码可能相距很远，直接落位而不是长距离动画滚动
-            ReaderKind.PDF -> commands.tryEmit(ReaderCommand.PdfPage(item.chapterIndex, animated = false))
-        }
+        if (item.navigable) openChapter(item.chapterIndex, anchorId = item.fragment.takeIf { it.isNotBlank() })
     }
 
-    /** 书签跳转：一次到位（EPUB 直接落到目标章节与章内位置），避免先后两次跳转互相竞争。 */
+    /** 书签跳转：一次到位，直接落到目标章节与章内位置。 */
     fun openBookmark(mark: Bookmark) {
-        when (state.kind) {
-            ReaderKind.PDF -> seekTo(mark.progress)
-            ReaderKind.EPUB -> {
-                val maxIndex = (epub?.chapters?.size ?: 1) - 1
-                val index = mark.chapterIndex.coerceIn(0, maxIndex)
-                pendingRestoreChapter = index
-                pendingRestoreRatio = mark.chapterProgress.coerceIn(0f, 1f)
-                pendingRestoreAnchorBlock = -1
-                pendingRestoreAnchorOffset = 0
-                pendingRestoreScrollFraction = 0f
-                openChapter(index, restore = true)
-            }
-            ReaderKind.TEXT -> seekRequest = SeekTarget(mark.progress.coerceIn(0f, 1f))
-        }
+        val maxIndex = (epub?.chapters?.size ?: 1) - 1
+        val index = mark.chapterIndex.coerceIn(0, maxIndex)
+        pendingRestoreChapter = index
+        pendingRestoreRatio = mark.chapterProgress.coerceIn(0f, 1f)
+        pendingRestoreAnchorBlock = -1
+        pendingRestoreAnchorOffset = 0
+        pendingRestoreScrollFraction = 0f
+        openChapter(index, restore = true)
     }
 
     fun consumeAnchor(): String? {
@@ -506,8 +376,6 @@ class ReaderViewModel(
      * 此时的定位请求（seekRequest）早已被消费，需要重新下发。
      */
     fun ensureRestore() {
-        // ReaderViewModel is Activity-scoped and may be reused after leaving a book.
-        // A released session is reopened lazily instead of retaining one ZIP/PDF handle per book.
         if (state.book == null) {
             if (!state.loading && loadJob?.isActive != true) {
                 state = ReaderState(loading = true)
@@ -516,58 +384,25 @@ class ReaderViewModel(
             return
         }
         if (state.loading || state.error != null) return
-        when (state.kind) {
-            ReaderKind.TEXT -> {
-                if (seekRequest != null) return
-                seekRequest = SeekTarget(state.progress, lastAnchorBlock, lastAnchorOffset, lastScrollFraction)
-            }
-            ReaderKind.EPUB -> {
-                val epubBook = epub ?: return
-                if (state.chapterIndex !in epubBook.chapters.indices) return
-                if (seekRequest != null) return
-                pendingRestoreChapter = state.chapterIndex
-                pendingRestoreRatio = lastChapterRatio
-                pendingRestoreAnchorBlock = lastAnchorBlock
-                pendingRestoreAnchorOffset = lastAnchorOffset
-                pendingRestoreScrollFraction = lastScrollFraction
-                openChapter(state.chapterIndex, restore = true)
-            }
-            ReaderKind.PDF -> {
-                // ViewModel 复用时把内存里最新的页内偏移重新下发给列表，
-                // 否则只会按页首对齐，看起来像是往上偏了一截
-                state = state.copy(restoreScrollFraction = lastScrollFraction)
-                commands.tryEmit(ReaderCommand.PdfPage(state.pageIndex, lastScrollFraction, animated = false))
-            }
-        }
+        val epubBook = epub ?: return
+        if (state.chapterIndex !in epubBook.chapters.indices || seekRequest != null) return
+        pendingRestoreChapter = state.chapterIndex
+        pendingRestoreRatio = lastChapterRatio
+        pendingRestoreAnchorBlock = lastAnchorBlock
+        pendingRestoreAnchorOffset = lastAnchorOffset
+        pendingRestoreScrollFraction = lastScrollFraction
+        openChapter(state.chapterIndex, restore = true)
     }
 
-    /** 由 UI 在翻页时上报：当前页、总页数。同页重复上报直接忽略，避免无谓重组与写盘。 */
+    /** UI 上报当前 EPUB 章节内页码和总页数。 */
     fun onPagePosition(page: Int, total: Int) {
         val s = state
-        if (s.kind == ReaderKind.PDF) return
-        // 页码与总页数都没变（例如滚动中同一页被连续采样）则什么都不做
         if (s.pageIndex == page && s.totalPages == total) return
         val ratio = if (total <= 1) 0f else page.toFloat() / (total - 1)
-        val progress = when (s.kind) {
-            ReaderKind.EPUB -> {
-                lastChapterRatio = ratio
-                val count = epub?.chapters?.size ?: 1
-                ((s.chapterIndex + ratio) / count.coerceAtLeast(1)).coerceIn(0f, 1f)
-            }
-            else -> ratio
-        }
+        lastChapterRatio = ratio
+        val count = epub?.chapters?.size ?: 1
+        val progress = ((s.chapterIndex + ratio) / count.coerceAtLeast(1)).coerceIn(0f, 1f)
         state = s.copy(progress = progress, totalPages = total, pageIndex = page)
-        persistSoon()
-    }
-
-    fun onPdfProgress(page: Int) {
-        val s = state
-        val total = s.pageCount
-        if (total <= 0 || s.pageIndex == page) return
-        state = s.copy(
-            pageIndex = page,
-            progress = page.toFloat() / total,
-        )
         persistSoon()
     }
 
@@ -584,75 +419,44 @@ class ReaderViewModel(
 
     fun seekTo(ratio: Float, animated: Boolean = true) {
         val target = ratio.coerceIn(0f, 1f)
-        // 主动跳转后旧的页内采样立即失效，等待列表重新上报，避免把上一处的偏移带到新页
         lastAnchorBlock = -1
         lastAnchorOffset = 0
         lastScrollFraction = 0f
-        when (state.kind) {
-            ReaderKind.PDF -> {
-                val page = (target * state.pageCount).roundToInt().coerceIn(0, (state.pageCount - 1).coerceAtLeast(0))
-                // 精确跳转直接落位：跨几十上百页时不做长距离动画滚动
-                commands.tryEmit(ReaderCommand.PdfPage(page, animated = animated))
-                state = state.copy(progress = target, pageIndex = page)
-            }
-            ReaderKind.EPUB -> {
-                val count = epub?.chapters?.size ?: return
-                if (count == 0) return
-                val exact = target * count
-                val index = exact.toInt().coerceIn(0, count - 1)
-                val within = (exact - index).coerceIn(0f, 1f)
-                if (index == state.chapterIndex) {
-                    seekRequest = SeekTarget(within)
-                } else {
-                    pendingRestoreChapter = index
-                    pendingRestoreRatio = within
-                    pendingRestoreAnchorBlock = -1
-                    pendingRestoreAnchorOffset = 0
-                    pendingRestoreScrollFraction = 0f
-                    openChapter(index, restore = true)
-                }
-            }
-            ReaderKind.TEXT -> seekRequest = SeekTarget(target)
+        val count = epub?.chapters?.size ?: return
+        if (count == 0) return
+        val exact = target * count
+        val index = exact.toInt().coerceIn(0, count - 1)
+        val within = (exact - index).coerceIn(0f, 1f)
+        if (index == state.chapterIndex) {
+            seekRequest = SeekTarget(within)
+        } else {
+            pendingRestoreChapter = index
+            pendingRestoreRatio = within
+            pendingRestoreAnchorBlock = -1
+            pendingRestoreAnchorOffset = 0
+            pendingRestoreScrollFraction = 0f
+            openChapter(index, restore = true)
         }
     }
 
-    /**
-     * 跳转面板的「指定跳转」：按 1 起的页码 / 章号精确落位。
-     * EPUB 直接按章打开，不走全书比例反算 —— seekTo 里 `toInt()` 截断在
-     * 浮点边界上会偏一章，且会把章内比例吃掉；PDF / TEXT 由 [JumpMath] 换算，
-     * 分母与各自的分页反算公式一致，不会差一页。一律不做长距离动画。
-     */
+    /** 跳转面板按 1 起的章节号定位。 */
     fun jumpToNumber(number: Int) {
-        val s = state
-        if (s.kind == ReaderKind.EPUB) {
-            val count = epub?.chapters?.size ?: return
-            val index = (number - 1).coerceIn(0, count - 1)
-            if (index == s.chapterIndex) {
-                seekRequest = SeekTarget(0f)
-            } else {
-                pendingRestoreChapter = index
-                pendingRestoreRatio = 0f
-                pendingRestoreAnchorBlock = -1
-                pendingRestoreAnchorOffset = 0
-                pendingRestoreScrollFraction = 0f
-                openChapter(index, restore = true)
-            }
-            return
+        val count = epub?.chapters?.size ?: return
+        if (count == 0) return
+        val index = (number - 1).coerceIn(0, count - 1)
+        if (index == state.chapterIndex) {
+            seekRequest = SeekTarget(0f)
+        } else {
+            pendingRestoreChapter = index
+            pendingRestoreRatio = 0f
+            pendingRestoreAnchorBlock = -1
+            pendingRestoreAnchorOffset = 0
+            pendingRestoreScrollFraction = 0f
+            openChapter(index, restore = true)
         }
-        seekTo(JumpMath.numberToRatio(number, JumpMath.total(s), s.kind), animated = false)
     }
 
     fun imageBytes(path: String): ByteArray? {
-        // Markdown 支持内嵌 SVG data URI；限制编码长度，避免超大字符串导致额外内存峰值。
-        val prefix = "data:image/svg+xml;base64,"
-        if (path.startsWith(prefix, ignoreCase = true)) {
-            val encoded = path.substring(prefix.length)
-            if (encoded.length > 44 * 1024 * 1024) return null
-            return runCatching {
-                android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
-                    .takeIf { it.size <= 32 * 1024 * 1024 }
-            }.getOrNull()
-        }
         return runCatching { epub?.readImage(path) }.getOrNull()
     }
 
@@ -704,11 +508,7 @@ class ReaderViewModel(
 
     fun currentBookmark(): Bookmark {
         val s = state
-        val label = when (s.kind) {
-            ReaderKind.PDF -> "第 ${(s.pageIndex + 1).coerceAtMost(s.pageCount.coerceAtLeast(1))} 页"
-            ReaderKind.EPUB -> s.chapterTitles.getOrNull(s.chapterIndex)?.take(24) ?: "第 ${s.chapterIndex + 1} 章"
-            ReaderKind.TEXT -> if (s.totalPages > 0) "第 ${s.pageIndex + 1} / ${s.totalPages} 页" else "约 ${(s.progress * 100).roundToInt()}% 处"
-        }
+        val label = s.chapterTitles.getOrNull(s.chapterIndex)?.take(24) ?: "第 ${s.chapterIndex + 1} 章"
         return Bookmark(
             label = label,
             chapterIndex = s.chapterIndex,
@@ -764,9 +564,7 @@ class ReaderViewModel(
         persistJob = null
 
         runCatching { epub?.close() }
-        runCatching { pdf?.close() }
         epub = null
-        pdf = null
 
         doc = RichDoc()
         seekRequest = null
