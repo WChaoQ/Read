@@ -49,10 +49,7 @@ class LibraryViewModel(
             try {
                 val name = fonts.import(uri)
                 importedFonts = withContext(Dispatchers.IO) { fonts.list() }
-                if (name != null) {
-                    withContext(Dispatchers.IO) { fonts.typeface(name) }
-                    settingsRepo.setCustomFont(name)
-                }
+                if (name != null) message = "字体已导入，可在阅读设置中选择"
                 onResult(name)
             } catch (cancelled: CancellationException) {
                 throw cancelled
