@@ -40,6 +40,8 @@ data class ReaderSettings(
     val seed: Int = 0,
     /** 书库视图：0 网格，1 列表 */
     val libraryView: Int = 0,
+    /** 桌面图标样式：0 绿色，1 羊皮纸，2 绿茶，3 夜间，4 纯黑，5 单色浅，6 单色深，7 线性。 */
+    val appIcon: Int = 0,
 )
 
 
@@ -72,6 +74,7 @@ class SettingsRepository(private val context: Context) {
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
         val SEED = intPreferencesKey("seed")
         val LIBRARY_VIEW = intPreferencesKey("library_view")
+        val APP_ICON = intPreferencesKey("app_icon")
         val MD_FONT_SIZE = intPreferencesKey("md_font_size")
         val MD_FONT_FAMILY = intPreferencesKey("md_font_family")
         val MD_CUSTOM_FONT = stringPreferencesKey("md_custom_font")
@@ -94,6 +97,7 @@ class SettingsRepository(private val context: Context) {
             dynamicColor = p[Keys.DYNAMIC] ?: false,
             seed = p[Keys.SEED] ?: 0,
             libraryView = p[Keys.LIBRARY_VIEW] ?: 0,
+            appIcon = p[Keys.APP_ICON] ?: 0,
         )
     }.distinctUntilChanged() // DataStore 会把相同的值再发一次；重复发射会牵动主题与整章重排
 
@@ -144,6 +148,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDynamicColor(v: Boolean) = put { it[Keys.DYNAMIC] = v }
     suspend fun setSeed(v: Int) = put { it[Keys.SEED] = v }
     suspend fun setLibraryView(v: Int) = put { it[Keys.LIBRARY_VIEW] = v }
+    suspend fun setAppIcon(v: Int) = put { it[Keys.APP_ICON] = v.coerceIn(0, 7) }
 
     private suspend fun put(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.settingsStore.edit { block(it) }
