@@ -23,7 +23,7 @@ fun LumeTheme(
         else -> systemDark
     }
     val context = LocalContext.current
-    val seed = remember(themeColor) { runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(themeColor)) }.getOrDefault(SeedColors.first().second) }
+    val seed = remember(themeColor) { runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(themeColor)).copy(alpha = 1f) }.getOrDefault(SeedColors.first().second) }
     val scheme = remember(dark, seed) { schemeFor(seed, dark) }
     val view = LocalView.current
     if (!view.isInEditMode) {
