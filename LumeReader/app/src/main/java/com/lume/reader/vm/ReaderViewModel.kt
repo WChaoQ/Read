@@ -92,6 +92,10 @@ class ReaderViewModel(
         private set
 
     private var epub: EpubBook? = null
+    /** 全书按 spine 顺序拼接后的唯一滚动内容流；章节边界不再替换 LazyColumn。 */
+    private var combinedBlocks: List<com.lume.reader.format.Block> = emptyList()
+    private var chapterStarts: List<Int> = emptyList()
+    private var chapterEnds: List<Int> = emptyList()
     private var pendingRestoreChapter: Int = -1
     private var pendingRestoreRatio: Float = 0f
     private var pendingRestoreAnchorBlock: Int = -1
@@ -162,7 +166,26 @@ class ReaderViewModel(
             EpubBook.open(pfd)
         }
         epub = bookFile
-        // 优先用带层级的 nav/NCX 目录；解析不出有效目录时回退到「每章一条」的平铺目录
+
+        // 连续阅读使用整本书唯一的内容流。章节块只解析一次并按 spine 顺序拼接；
+        // 图片字节仍按可视区域延迟解码，不会在这里把整本书的图片载入内存。
+        val chapterContent = withContext(Dispatchers.IO) {
+            bookFile.chapters.indices.map { chapterIndex ->
+                bookFile.chapterBlocks(chapterIndex)
+            }
+        }
+        val starts = ArrayList<Int>(chapterContent.size)
+        val ends = ArrayList<Int>(chapterContent.size)
+        val all = ArrayList<com.lume.reader.format.Block>()
+        chapterContent.forEach { chapterBlocks ->
+            starts += all.size
+            all.addAll(chapterBlocks)
+            ends += all.size
+        }
+        combinedBlocks = all.toList()
+        chapterStarts = starts
+        chapterEnds = ends
+
         val fallback = bookFile.chapters.mapIndexed { index, chapter ->
             TocItem(title = chapter.title, level = 0, anchor = "ch$index", chapterIndex = index)
         }
@@ -177,6 +200,7 @@ class ReaderViewModel(
             book = book,
             progress = book.progress,
         )
+        doc = RichDoc(blocks = combinedBlocks, title = bookFile.title)
         lastAnchorBlock = book.anchorBlock
         lastAnchorOffset = book.anchorOffset
         lastScrollFraction = book.scrollFraction
@@ -190,121 +214,72 @@ class ReaderViewModel(
 
     // ------------------------------------------------------------------ 章节
 
-    private var openingChapter = -1
-    /** 新的章节请求会取消旧请求，避免快速连续点目录时旧章节晚到并覆盖新状态。 */
-    private var chapterJob: Job? = null
-    /** 只保留最近一次章节附近的预取任务，避免快速翻章时堆积后台解压。 */
-    private var prefetchJob: Job? = null
-
     /**
-     * 打开章节。EPUB 的 spine 里常有内容为空的项（封面、分隔页），
-     * 解析为空块时按 [scanDirection] 顺延跳过（最多 4 个），避免「翻到下一章」变成报错页。
+     * 定位到某一章，但不替换正文列表。所有章节一直处于同一个 LazyColumn 中，
+     * 因此普通手势滚动跨越章节边界时没有切章、重建或位置归零过程。
      */
     fun openChapter(index: Int, restore: Boolean = false, scanDirection: Int = 1, anchorId: String? = null) {
         val book = epub ?: return
-        if (index !in book.chapters.indices) return
-        if (openingChapter == index) return
-        chapterJob?.cancel()
-        prefetchJob?.cancel()
-        openingChapter = index
-        chapterJob = viewModelScope.launch {
-            var target = index
-            var blocks: List<com.lume.reader.format.Block> = emptyList()
-            try {
-                var hops = 0
-                while (hops <= 4) {
-                    val b = try {
-                        withContext(Dispatchers.IO) { book.chapterBlocks(target) }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                    if (b.isNotEmpty()) {
-                        blocks = b
-                        break
-                    }
-                    val next = target + if (scanDirection >= 0) 1 else -1
-                    if (next !in book.chapters.indices) {
-                        blocks = b
-                        break
-                    }
-                    target = next
-                    hops++
-                }
-                if (blocks.isEmpty()) {
-                    state = state.copy(loading = false, error = "章节内容读取失败")
-                    return@launch
-                }
-                val restoring = restore && pendingRestoreChapter == index
-                // 目录里的 #fragment 直接换算成内容块锚点（与字号、页数无关）：
-                // 点「1.2 小节」落在小节标题，而不是一律跳到章节开头。
-                val located = anchorId?.let { id -> blocks.indexOfFirst { it.anchor == id } } ?: -1
-                val ratio = if (located >= 0) 0f else if (restoring) pendingRestoreRatio else 0f
-                val anchorBlock = if (located >= 0) located else if (restoring) pendingRestoreAnchorBlock else -1
-                val anchorOffset = if (located >= 0) 0 else if (restoring) pendingRestoreAnchorOffset else 0
-                val scrollFraction = if (located >= 0) 0f else if (restoring) pendingRestoreScrollFraction else 0f
-                // 恢复参数只消费一次：之后的目录/续翻切章不会再带上旧书的锚点
-                pendingRestoreChapter = -1
-                pendingRestoreAnchorBlock = -1
-                pendingRestoreAnchorOffset = 0
-                pendingRestoreScrollFraction = 0f
-                lastChapterRatio = ratio
-                lastAnchorBlock = anchorBlock
-                lastAnchorOffset = anchorOffset
-                lastScrollFraction = scrollFraction
-                doc = RichDoc(blocks = blocks, title = book.chapters[target].title)
-                state = state.copy(
-                    chapterIndex = target,
-                    // 清空旧章页码：否则新章恰好也停在第 0 页、页数又相同时，
-                    // onPagePosition 会误判「位置没变」而跳过进度更新
-                    pageIndex = 0,
-                    progress = ((target + ratio) / book.chapters.size).coerceIn(0f, 1f),
-                )
-                seekRequest = SeekTarget(ratio, anchorBlock, anchorOffset, scrollFraction)
-                persistSoon()
-            } finally {
-                if (openingChapter == index) openingChapter = -1
-            }
-            // 在后台提前解析前后相邻章：连续向前/向后滚动时尽量命中缓存。
-            // 任务只保留最近邻章节，EpubBook 使用有界 LRU 控制长期内存。
-            prefetchJob = viewModelScope.launch(Dispatchers.IO) {
-                val bookRef = epub ?: return@launch
-                // 优先预取下一章；短暂让出时间片后再预取上一章。
-                // 新的切章请求会取消此任务，避免旧方向的预取与当前章节争抢 I/O。
-                val neighbors = listOf(target + 1, target - 1)
-                for ((position, neighbor) in neighbors.withIndex()) {
-                    if (bookRef !== epub) break
-                    if (neighbor !in bookRef.chapters.indices) continue
-                    if (position == 1) delay(180)
-                    try {
-                        bookRef.chapterBlocks(neighbor)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        // 预取失败不影响当前阅读；真正打开时再走正常错误处理。
-                    }
-                }
-            }
+        if (index !in book.chapters.indices || combinedBlocks.isEmpty()) return
+
+        var target = index
+        // spine 中的空章节没有内容块，按方向跳过；非空章节不触发列表替换。
+        while (target in book.chapters.indices && chapterStarts[target] == chapterEnds[target]) {
+            target += if (scanDirection >= 0) 1 else -1
         }
+        if (target !in book.chapters.indices || chapterStarts[target] == chapterEnds[target]) return
+
+        val start = chapterStarts[target]
+        val end = chapterEnds[target]
+        val localCount = end - start
+        val locatedLocal = anchorId?.let { id ->
+            combinedBlocks.subList(start, end).indexOfFirst { it.anchor == id }
+        } ?: -1
+        val restoring = restore && pendingRestoreChapter == index
+        val savedGlobal = if (restoring) pendingRestoreAnchorBlock else -1
+        val savedIsInTarget = savedGlobal in start until end
+        val ratio = when {
+            locatedLocal >= 0 -> 0f
+            restoring -> pendingRestoreRatio
+            else -> 0f
+        }
+        val globalAnchor = when {
+            locatedLocal >= 0 -> start + locatedLocal
+            savedIsInTarget -> savedGlobal
+            else -> start + ((localCount - 1).coerceAtLeast(0) * ratio.coerceIn(0f, 1f)).toInt()
+        }
+        val offset = if (locatedLocal >= 0) 0 else if (savedIsInTarget) pendingRestoreAnchorOffset else 0
+        val fraction = if (locatedLocal >= 0) 0f else if (savedIsInTarget) pendingRestoreScrollFraction else 0f
+
+        pendingRestoreChapter = -1
+        pendingRestoreAnchorBlock = -1
+        pendingRestoreAnchorOffset = 0
+        pendingRestoreScrollFraction = 0f
+        lastChapterRatio = ratio
+        lastAnchorBlock = globalAnchor
+        lastAnchorOffset = offset
+        lastScrollFraction = fraction
+
+        state = state.copy(
+            chapterIndex = target,
+            pageIndex = (globalAnchor - start).coerceAtLeast(0),
+            totalPages = localCount,
+            progress = ((target + ratio) / book.chapters.size.coerceAtLeast(1)).coerceIn(0f, 1f),
+        )
+        // 同一份 combinedBlocks 保持不变；只发送定位请求，LazyColumn 本身不重建。
+        seekRequest = SeekTarget(ratio, globalAnchor, offset, fraction)
+        persistSoon()
     }
 
-    /**
-     * 章间续翻：在章尾继续翻 → 下一章；章首继续往回翻 → 上一章（落到其末页）。
-     * 由阅读器在滑动/点击越过章节边界时调用。
-     */
+    /** 兼容旧调用点；真正的连续阅读不再依赖边界自动切章。 */
     fun openAdjacentChapter(delta: Int) {
-        val book = epub ?: return
         val target = state.chapterIndex + delta
-        if (target !in book.chapters.indices) return
-        if (openingChapter == target) return
+        if (target !in chapterStarts.indices) return
         pendingRestoreChapter = target
         pendingRestoreRatio = if (delta < 0) 1f else 0f
         pendingRestoreAnchorBlock = -1
         pendingRestoreAnchorOffset = 0
-        // 连续滚动模式下上一章末尾应定位到最后一个块的底部附近，而不是列表首项。
-        pendingRestoreScrollFraction = if (delta < 0) 0.94f else 0f
-        // 空章节按翻动方向顺延：向前翻跳过空章落到下一章，向后翻跳过空章落到上一章
+        pendingRestoreScrollFraction = 0f
         openChapter(target, restore = true, scanDirection = delta)
     }
 
@@ -351,14 +326,25 @@ class ReaderViewModel(
     }
 
     /** UI 上报当前 EPUB 章节内页码和总页数。 */
+    /** page 在连续模式中是全书拼接列表里的全局 block 索引。 */
     fun onPagePosition(page: Int, total: Int) {
+        if (page !in combinedBlocks.indices || chapterStarts.isEmpty()) return
+        val chapter = chapterStarts.indexOfLast { it <= page }.coerceAtLeast(0)
+        val start = chapterStarts[chapter]
+        val end = chapterEnds[chapter]
+        val localCount = (end - start).coerceAtLeast(1)
+        val localIndex = (page - start).coerceIn(0, localCount - 1)
+        val ratio = if (localCount <= 1) 0f else localIndex.toFloat() / (localCount - 1)
         val s = state
-        if (s.pageIndex == page && s.totalPages == total) return
-        val ratio = if (total <= 1) 0f else page.toFloat() / (total - 1)
+        val progress = ((chapter + ratio) / chapterStarts.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+        if (s.chapterIndex == chapter && s.pageIndex == localIndex && s.totalPages == localCount) return
         lastChapterRatio = ratio
-        val count = epub?.chapters?.size ?: 1
-        val progress = ((s.chapterIndex + ratio) / count.coerceAtLeast(1)).coerceIn(0f, 1f)
-        state = s.copy(progress = progress, totalPages = total, pageIndex = page)
+        state = s.copy(
+            chapterIndex = chapter,
+            progress = progress,
+            totalPages = localCount,
+            pageIndex = localIndex,
+        )
         persistSoon()
     }
 
@@ -375,24 +361,17 @@ class ReaderViewModel(
 
     fun seekTo(ratio: Float, animated: Boolean = true) {
         val target = ratio.coerceIn(0f, 1f)
-        lastAnchorBlock = -1
-        lastAnchorOffset = 0
-        lastScrollFraction = 0f
-        val count = epub?.chapters?.size ?: return
+        val count = chapterStarts.size
         if (count == 0) return
         val exact = target * count
         val index = exact.toInt().coerceIn(0, count - 1)
         val within = (exact - index).coerceIn(0f, 1f)
-        if (index == state.chapterIndex) {
-            seekRequest = SeekTarget(within)
-        } else {
-            pendingRestoreChapter = index
-            pendingRestoreRatio = within
-            pendingRestoreAnchorBlock = -1
-            pendingRestoreAnchorOffset = 0
-            pendingRestoreScrollFraction = 0f
-            openChapter(index, restore = true)
-        }
+        pendingRestoreChapter = index
+        pendingRestoreRatio = within
+        pendingRestoreAnchorBlock = -1
+        pendingRestoreAnchorOffset = 0
+        pendingRestoreScrollFraction = 0f
+        openChapter(index, restore = true)
     }
 
     fun imageBytes(path: String): ByteArray? {
@@ -466,6 +445,9 @@ class ReaderViewModel(
         epub = null
 
         doc = RichDoc()
+        combinedBlocks = emptyList()
+        chapterStarts = emptyList()
+        chapterEnds = emptyList()
         seekRequest = null
         anchorRequest = null
         pendingRestoreChapter = -1
