@@ -377,8 +377,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
         TocSheet(
             toc = state.toc,
             currentChapter = state.chapterIndex,
-            currentPage = state.pageIndex,
-            kind = state.kind,
             bookmarks = book?.bookmarks.orEmpty(),
             onSelect = { item ->
                 vm.goToToc(item)
