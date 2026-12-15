@@ -14,6 +14,9 @@ import com.lume.reader.data.TocItem
 import com.lume.reader.format.EpubBook
 import com.lume.reader.format.RichDoc
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -146,11 +149,19 @@ class ReaderViewModel(
                 return
             }
             state = state.copy(book = book)
-            // 挂起等待设置的首个值已写入 settings，避免轮询唤醒。
-            withTimeoutOrNull(600) { settingsReady.await() }
-
             if (book.type != BookFormat.EPUB) error("当前版本仅支持 EPUB 文件")
-            loadEpub(book)
+
+            // EPUB 容器/OPF 读取与 DataStore 首次设置读取并行，避免启动时空等设置。
+            val bookFile = coroutineScope {
+                val opening = async(Dispatchers.IO) {
+                    val pfd = repo.openPfd(book)
+                        ?: error("无法读取源文件，可能已被移动或删除，请重新导入")
+                    EpubBook.open(pfd)
+                }
+                withTimeoutOrNull(600) { settingsReady.await() }
+                opening.await()
+            }
+            loadEpub(book, bookFile)
             // 书籍已成功打开时，阅读历史写入失败不应覆盖正文并显示错误页。
             try {
                 repo.markOpened(book.id)
@@ -166,29 +177,30 @@ class ReaderViewModel(
         }
     }
 
-    private suspend fun loadEpub(book: Book) {
-        val bookFile = withContext(Dispatchers.IO) {
-            val pfd = repo.openPfd(book) ?: error("无法读取源文件，可能已被移动或删除，请重新导入")
-            EpubBook.open(pfd)
-        }
+    private suspend fun loadEpub(book: Book, bookFile: EpubBook) {
         epub = bookFile
 
-        // 连续阅读使用整本书唯一的内容流。章节块只解析一次并按 spine 顺序拼接；
-        // 图片字节仍按可视区域延迟解码，不会在这里把整本书的图片载入内存。
-        val chapterContent = withContext(Dispatchers.IO) {
-            bookFile.chapters.indices.map { chapterIndex ->
-                bookFile.chapterBlocks(chapterIndex)
+        // 以两个章节为一批并行解压/解析：缩短长篇 EPUB 的等待时间，同时限制
+        // 峰值临时内存。批次处理避免把整本书的章节 List 全部暂存在中间集合。
+        val starts = ArrayList<Int>(bookFile.chapters.size)
+        val ends = ArrayList<Int>(bookFile.chapters.size)
+        val all = ArrayList<com.lume.reader.format.Block>()
+        val parseDispatcher = Dispatchers.IO.limitedParallelism(2)
+        bookFile.chapters.indices.chunked(2).forEach { batch ->
+            val parsedBatch = coroutineScope {
+                batch.map { chapterIndex ->
+                    async(parseDispatcher) { bookFile.chapterBlocks(chapterIndex) }
+                }.awaitAll()
+            }
+            parsedBatch.forEach { chapterBlocks ->
+                starts += all.size
+                all.addAll(chapterBlocks)
+                ends += all.size
             }
         }
-        val starts = ArrayList<Int>(chapterContent.size)
-        val ends = ArrayList<Int>(chapterContent.size)
-        val all = ArrayList<com.lume.reader.format.Block>()
-        chapterContent.forEach { chapterBlocks ->
-            starts += all.size
-            all.addAll(chapterBlocks)
-            ends += all.size
-        }
-        combinedBlocks = all.toList()
+        // ArrayList 后续不再修改，直接作为只读 List 使用，避免 all.toList() 再复制
+        // 全书所有 Block 的引用数组（长篇书籍可节省一整份 O(块数) 指针数组）。
+        combinedBlocks = all
         chapterStarts = starts
         chapterEnds = ends
         chapterStartBlockIndices = starts.drop(1).filter { it > 0 && it < all.size }.toSet()
