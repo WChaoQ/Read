@@ -140,10 +140,14 @@ private fun LumeRoot(
     if (currentId == null && showSettings) {
         SettingsScreen(
             settings = settings,
+            importedFonts = libraryVm.importedFonts,
             onBack = { showSettings = false },
             onThemeMode = libraryVm::setThemeMode,
             onThemeColor = libraryVm::setThemeColor,
             onAppIcon = onAppIcon,
+            onSelectFont = libraryVm::selectFont,
+            onImportFont = libraryVm::importFont,
+            onDeleteFont = libraryVm::deleteFont,
         )
     } else if (currentId == null) {
         LibraryScreen(
