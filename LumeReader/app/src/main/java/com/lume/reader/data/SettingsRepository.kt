@@ -30,8 +30,8 @@ data class ReaderSettings(
     val justify: Boolean = true,
     /** 应用主题：0 跟随系统，1 浅色，2 深色 */
     val themeMode: Int = 0,
-    /** 用户自定义主题色，HEX 格式。 */
-    val themeColor: String = "#456B58",
+    /** 固定主题色索引；6 表示 Android 动态取色。 */
+    val themePreset: Int = 0,
     /** 桌面图标样式：0 绿色，1 羊皮纸，2 绿茶，3 夜间，4 纯黑，5 单色浅，6 单色深，7 线性。 */
     val appIcon: Int = 0,
 )
@@ -48,7 +48,7 @@ class SettingsRepository(private val context: Context) {
         val MARGIN = intPreferencesKey("margin")
         val JUSTIFY = booleanPreferencesKey("justify")
         val THEME_MODE = intPreferencesKey("theme_mode")
-        val THEME_COLOR = stringPreferencesKey("theme_color")
+        val THEME_PRESET = intPreferencesKey("theme_preset")
         val APP_ICON = intPreferencesKey("app_icon")
     }
 
@@ -62,7 +62,7 @@ class SettingsRepository(private val context: Context) {
             margin = p[Keys.MARGIN] ?: 22,
             justify = p[Keys.JUSTIFY] ?: true,
             themeMode = p[Keys.THEME_MODE] ?: 0,
-            themeColor = p[Keys.THEME_COLOR] ?: "#456B58",
+            themePreset = p[Keys.THEME_PRESET] ?: 0,
             appIcon = p[Keys.APP_ICON] ?: 0,
         )
     }.distinctUntilChanged() // DataStore 会把相同的值再发一次；重复发射会牵动主题与整章重排
@@ -84,13 +84,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setMargin(v: Int) = put { it[Keys.MARGIN] = v.coerceIn(8, 48) }
     suspend fun setJustify(v: Boolean) = put { it[Keys.JUSTIFY] = v }
     suspend fun setThemeMode(v: Int) = put { it[Keys.THEME_MODE] = v }
-    suspend fun setThemeColor(v: String) {
-        val normalized = v.trim().uppercase().let { if (it.startsWith("#")) it else "#$it" }
-        val valid = normalized.length == 7 || normalized.length == 9
-        if (valid && runCatching { android.graphics.Color.parseColor(normalized) }.isSuccess) {
-            put { it[Keys.THEME_COLOR] = normalized }
-        }
-    }
+    suspend fun setThemePreset(v: Int) = put { it[Keys.THEME_PRESET] = v.coerceIn(0, 6) }
     suspend fun setAppIcon(v: Int) = put { it[Keys.APP_ICON] = v.coerceIn(0, 7) }
 
     private suspend fun put(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
