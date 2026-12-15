@@ -257,7 +257,7 @@ class ReaderViewModel(
         pendingRestoreAnchorOffset = 0
         pendingRestoreScrollFraction = 0f
         lastChapterRatio = ratio
-        lastAnchorBlock = globalAnchor
+        lastAnchorBlock = globalAnchor - start
         lastAnchorOffset = offset
         lastScrollFraction = fraction
 
