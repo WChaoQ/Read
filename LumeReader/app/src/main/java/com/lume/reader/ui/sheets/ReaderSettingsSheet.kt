@@ -213,6 +213,29 @@ fun ReaderSettingsSheet(
                     }
                 }
 
+                // ---------------------------------------------------------- 内置字体
+                SectionLabel(Icons.Rounded.TextFields, "字体")
+                SettingsCard {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            listOf("衬线", "无衬线", "等宽").forEachIndexed { index, label ->
+                                SegmentedButton(
+                                    selected = settings.customFont == null && settings.fontFamily == index,
+                                    onClick = { onFontFamily(index) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
+                                    label = { Text(label, fontSize = 13.sp) },
+                                )
+                            }
+                        }
+                        Text(
+                            "自定义字体请在应用设置的「字体管理」中导入和选择。",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
                 // ---------------------------------------------------------- 背景
                 SectionLabel(Icons.Rounded.Palette, "背景")
                 SettingsCard {
