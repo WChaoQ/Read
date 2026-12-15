@@ -7,9 +7,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lume.reader.data.Book
+import com.lume.reader.data.FontStore
 import com.lume.reader.data.LibraryRepository
 import com.lume.reader.data.ReaderSettings
 import com.lume.reader.data.SettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -26,7 +29,7 @@ class LibraryViewModel(
 
     val settings = settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
 
-    var importing by mutableStateOf(false)
+    var importedFonts by mutableStateOf(fonts.list())\n        private set\n\n    fun importFont(uri: Uri, onResult: (String?) -> Unit) {\n        viewModelScope.launch {\n            val name = fonts.import(uri)\n            importedFonts = fonts.list()\n            if (name != null) {\n                withContext(Dispatchers.IO) { fonts.typeface(name) }\n                settingsRepo.setCustomFont(name)\n            }\n            onResult(name)\n        }\n    }\n\n    fun selectFont(name: String?) {\n        viewModelScope.launch {\n            if (name != null) withContext(Dispatchers.IO) { fonts.typeface(name) }\n            settingsRepo.setCustomFont(name)\n        }\n    }\n\n    fun deleteFont(name: String) {\n        viewModelScope.launch {\n            if (settingsRepo.settings.let { flow -> flow } != null) { /* settings state is applied by DataStore */ }\n            fonts.delete(name)\n            importedFonts = fonts.list()\n        }\n    }\n\n    var importing by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
 
