@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lume.reader.data.Bookmark
 import com.lume.reader.data.TocItem
-import com.lume.reader.vm.ReaderKind
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -62,13 +61,11 @@ import java.util.Locale
 fun TocSheet(
     toc: List<TocItem>,
     currentChapter: Int,
-    kind: ReaderKind,
     bookmarks: List<Bookmark>,
     onSelect: (TocItem) -> Unit,
     onSelectBookmark: (Bookmark) -> Unit,
     onDeleteBookmark: (Bookmark) -> Unit,
     onDismiss: () -> Unit,
-    currentPage: Int = -1,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var tab by remember { mutableIntStateOf(0) }
@@ -77,12 +74,8 @@ fun TocSheet(
     val layout = remember(toc) { TocTree.layout(toc.map { it.level }) }
     var collapsed by remember(toc) { mutableStateOf(emptySet<String>()) }
 
-    val activeIndex = remember(toc, currentChapter, currentPage, kind) {
-        when (kind) {
-            ReaderKind.EPUB -> toc.indexOfFirst { it.chapterIndex == currentChapter && it.navigable }
-            ReaderKind.PDF -> toc.indexOfFirst { it.chapterIndex == currentPage }
-            else -> -1
-        }
+    val activeIndex = remember(toc, currentChapter) {
+        toc.indexOfFirst { it.chapterIndex == currentChapter && it.navigable }
     }
 
     val listState = rememberLazyListState()
@@ -106,11 +99,7 @@ fun TocSheet(
     }
     val allCollapsed = collapsible.isNotEmpty() && collapsed.containsAll(collapsible)
 
-    val primaryLabel = when (kind) {
-        ReaderKind.PDF -> "页码"
-        ReaderKind.EPUB -> "目录"
-        else -> "章节"
-    }
+    val primaryLabel = "目录"
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -125,7 +114,7 @@ fun TocSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (kind == ReaderKind.EPUB) "目录" else "导航",
+                    text = "目录",
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
