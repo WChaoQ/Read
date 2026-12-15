@@ -5,10 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import android.net.Uri
 import com.lume.reader.data.Book
 import com.lume.reader.data.BookFormat
-import com.lume.reader.data.FontStore
 import com.lume.reader.data.LibraryRepository
 import com.lume.reader.data.ReaderSettings
 import com.lume.reader.data.SettingsRepository
@@ -72,38 +70,8 @@ data class SeekTarget(
 class ReaderViewModel(
     private val repo: LibraryRepository,
     private val settingsRepo: SettingsRepository,
-    private val fonts: FontStore,
     private val bookId: String,
 ) : ViewModel() {
-
-    /** 已导入的自定义字体文件名。 */
-    var importedFonts by mutableStateOf(fonts.list())
-        private set
-
-    fun importFont(uri: Uri, onResult: (String?) -> Unit) {
-        viewModelScope.launch {
-            val name = fonts.import(uri)
-            if (name != null) importedFonts = fonts.list()
-            onResult(name)
-        }
-    }
-
-    fun deleteFont(name: String) {
-        viewModelScope.launch {
-            if (settings.customFont == name) settingsRepo.setCustomFont(null)
-            fonts.delete(name)
-            importedFonts = fonts.list()
-        }
-    }
-
-    fun selectFont(name: String?) {
-        viewModelScope.launch {
-            // 字体文件解析可能明显慢于一次 Compose 帧；先在 IO 线程预热缓存，
-            // 再更新设置，避免首次切换自定义字体时卡住阅读界面。
-            if (name != null) withContext(Dispatchers.IO) { fonts.typeface(name) }
-            settingsRepo.setCustomFont(name)
-        }
-    }
 
     var state by mutableStateOf(ReaderState())
         private set
