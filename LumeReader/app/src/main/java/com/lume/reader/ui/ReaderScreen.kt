@@ -88,6 +88,7 @@ import com.lume.reader.ui.sheets.TocSheet
 import com.lume.reader.vm.ReaderViewModel
 import com.lume.reader.vm.SeekTarget
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
