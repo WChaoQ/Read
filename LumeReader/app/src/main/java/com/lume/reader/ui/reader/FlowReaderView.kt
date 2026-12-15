@@ -112,6 +112,10 @@ data class ChapterBridge(
     val offsetPx: Int,
 )
 
+/** Avoid carrying a short, non-fullscreen chapter into the next chapter's content. */
+internal fun shouldPreserveChapterBridge(lastVisibleBottom: Int, viewportEndOffset: Int): Boolean =
+    lastVisibleBottom >= viewportEndOffset - 1
+
 /**
  * 后台整章预分页。切章时保留上一章完整画面，直到新章排版完成才【原子替换】，
  * 因此没有「正在排版…」空白闪断、没有页数渐进增长引起的滚动抖动，也不会有残留帧。
@@ -247,7 +251,18 @@ fun NativeReaderView(
         val carryCount = bridge?.slices?.size ?: 0
         // 只保留当前视口真实可见的旧章块。旧实现一直保留到章末，
         // 图片密集章节会在切章时把大量图片项重新组合，造成明显掉帧。
-        val visible = listState.layoutInfo.visibleItemsInfo
+        val layoutInfo = listState.layoutInfo
+        val visibleItems = layoutInfo.visibleItemsInfo
+        if (visibleItems.isEmpty()) return null
+        // Only bridge when the previous chapter actually reaches the viewport bottom.
+        // A short, single-image chapter must not be copied above the next chapter.
+        val lastVisibleItem = visibleItems.maxByOrNull { it.index } ?: return null
+        if (!shouldPreserveChapterBridge(
+                lastVisibleItem.offset + lastVisibleItem.size,
+                layoutInfo.viewportEndOffset,
+            )
+        ) return null
+        val visible = visibleItems
             .map { it.index - carryCount }
             .filter { it in 0 until blocks.size }
             .distinct()
