@@ -236,8 +236,9 @@ class ReaderViewModel(
             combinedBlocks.subList(start, end).indexOfFirst { it.anchor == id }
         } ?: -1
         val restoring = restore && pendingRestoreChapter == index
-        val savedGlobal = if (restoring) pendingRestoreAnchorBlock else -1
-        val savedIsInTarget = savedGlobal in start until end
+        // DataStore continues storing a chapter-local block index for backward compatibility.
+        val savedLocal = if (restoring) pendingRestoreAnchorBlock else -1
+        val savedIsInTarget = savedLocal in 0 until localCount
         val ratio = when {
             locatedLocal >= 0 -> 0f
             restoring -> pendingRestoreRatio
@@ -245,7 +246,7 @@ class ReaderViewModel(
         }
         val globalAnchor = when {
             locatedLocal >= 0 -> start + locatedLocal
-            savedIsInTarget -> savedGlobal
+            savedIsInTarget -> start + savedLocal
             else -> start + ((localCount - 1).coerceAtLeast(0) * ratio.coerceIn(0f, 1f)).toInt()
         }
         val offset = if (locatedLocal >= 0) 0 else if (savedIsInTarget) pendingRestoreAnchorOffset else 0
@@ -354,7 +355,14 @@ class ReaderViewModel(
      * 写盘瞬间读取这三个值，即可得到与排版无关的精确位置。
      */
     fun onScrollSample(block: Int, offset: Int, fraction: Float) {
-        lastAnchorBlock = block
+        if (block in combinedBlocks.indices && chapterStarts.isNotEmpty()) {
+            val chapter = chapterStarts.indexOfLast { it <= block }.coerceAtLeast(0)
+            // Persist the anchor relative to its chapter, preserving compatibility with
+            // existing reading-position records created before the full-book stream.
+            lastAnchorBlock = block - chapterStarts[chapter]
+        } else {
+            lastAnchorBlock = block
+        }
         lastAnchorOffset = offset
         lastScrollFraction = fraction.coerceIn(0f, 1f)
     }
@@ -433,12 +441,8 @@ class ReaderViewModel(
      */
     fun releaseSession() {
         loadJob?.cancel()
-        chapterJob?.cancel()
-        prefetchJob?.cancel()
         persistJob?.cancel()
         loadJob = null
-        chapterJob = null
-        prefetchJob = null
         persistJob = null
 
         runCatching { epub?.close() }
