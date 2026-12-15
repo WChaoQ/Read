@@ -3,7 +3,6 @@ package com.lume.reader.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -45,19 +44,6 @@ data class ReaderSettings(
 )
 
 
-/** Markdown 的独立设置档案；不与 EPUB 的排版参数共用 DataStore key。 */
-data class MarkdownSettings(
-    val fontSize: Int = 18,
-    val fontFamily: Int = 0,
-    val customFont: String? = null,
-    val paper: Int = 0,
-)
-
-/** PDF 固定版式设置，只控制页面滚动方向：0 左右，1 上下。 */
-data class PdfSettings(
-    val scrollDirection: Int = 1,
-)
-
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
@@ -75,11 +61,6 @@ class SettingsRepository(private val context: Context) {
         val SEED = intPreferencesKey("seed")
         val LIBRARY_VIEW = intPreferencesKey("library_view")
         val APP_ICON = intPreferencesKey("app_icon")
-        val MD_FONT_SIZE = intPreferencesKey("md_font_size")
-        val MD_FONT_FAMILY = intPreferencesKey("md_font_family")
-        val MD_CUSTOM_FONT = stringPreferencesKey("md_custom_font")
-        val MD_PAPER = intPreferencesKey("md_paper")
-        val PDF_SCROLL_DIRECTION = intPreferencesKey("pdf_scroll_direction")
     }
 
     val settings: Flow<ReaderSettings> = context.settingsStore.data.map { p ->
@@ -100,31 +81,6 @@ class SettingsRepository(private val context: Context) {
             appIcon = p[Keys.APP_ICON] ?: 0,
         )
     }.distinctUntilChanged() // DataStore 会把相同的值再发一次；重复发射会牵动主题与整章重排
-
-    /** Markdown 与 EPUB 使用完全独立的设置键，旧版 EPUB 设置值不迁移、不被覆盖。 */
-    val markdownSettings: Flow<MarkdownSettings> = context.settingsStore.data.map { p ->
-        MarkdownSettings(
-            fontSize = p[Keys.MD_FONT_SIZE] ?: 18,
-            fontFamily = p[Keys.MD_FONT_FAMILY] ?: 0,
-            customFont = p[Keys.MD_CUSTOM_FONT],
-            paper = p[Keys.MD_PAPER] ?: 0,
-        )
-    }.distinctUntilChanged()
-
-    val pdfSettings: Flow<PdfSettings> = context.settingsStore.data.map { p ->
-        PdfSettings(scrollDirection = p[Keys.PDF_SCROLL_DIRECTION] ?: 1)
-    }.distinctUntilChanged()
-
-    suspend fun setMarkdownFontSize(v: Int) = put { it[Keys.MD_FONT_SIZE] = v.coerceIn(12, 34) }
-    suspend fun setMarkdownBuiltinFont(v: Int) = put {
-        it.remove(Keys.MD_CUSTOM_FONT)
-        it[Keys.MD_FONT_FAMILY] = v.coerceIn(0, 2)
-    }
-    suspend fun setMarkdownCustomFont(v: String?) = put {
-        if (v == null) it.remove(Keys.MD_CUSTOM_FONT) else it[Keys.MD_CUSTOM_FONT] = v
-    }
-    suspend fun setMarkdownPaper(v: Int) = put { it[Keys.MD_PAPER] = v.coerceIn(0, 5) }
-    suspend fun setPdfScrollDirection(v: Int) = put { it[Keys.PDF_SCROLL_DIRECTION] = v.coerceIn(0, 1) }
 
     /**
      * 切换到内置字体：一次事务里同时清除自定义字体并写入字族编号。
