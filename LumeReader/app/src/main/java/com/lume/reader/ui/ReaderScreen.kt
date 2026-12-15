@@ -134,7 +134,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     // 置顶跳转面板：默认收起，只有点顶部进度行才展开（避免误触）
     // 固定引用，避免每次重组都产生新 lambda 传给阅读器
     val onToggleChrome: () -> Unit = remember {
-        { if (jumpOpen) jumpOpen = false else chrome = !chrome }
+        { chrome = !chrome }
     }
 
     val activity = LocalContext.current as? Activity
