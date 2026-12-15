@@ -97,11 +97,11 @@ fun ReaderSettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.78f).background(MaterialTheme.colorScheme.surfaceContainerLow)
+            Modifier.fillMaxWidth().fillMaxHeight(0.78f).background(MaterialTheme.colorScheme.background)
         ) {
             // 标题栏常驻，不随设置项滚动
             Row(
@@ -296,7 +296,7 @@ private fun SectionLabel(icon: ImageVector, title: String) {
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(content = content)
