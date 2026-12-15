@@ -59,7 +59,6 @@ fun TopProgressRow(
     muted: Color,
     accent: Color,
     expanded: Boolean,
-    continuous: Boolean = false,
     onClick: () -> Unit,
 ) {
     val progress = state.progress.coerceIn(0f, 1f)
@@ -96,7 +95,7 @@ fun TopProgressRow(
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            progressLabel(state, continuous),
+            progressLabel(state),
             fontSize = 11.sp,
             color = muted,
             maxLines = 1,
@@ -111,7 +110,7 @@ fun TopProgressRow(
     }
 }
 
-private fun progressLabel(state: ReaderState, continuous: Boolean): String {
+private fun progressLabel(state: ReaderState): String {
     val pagePart = if (state.totalPages > 0) "${state.pageIndex + 1} / ${state.totalPages} 页 · " else ""
     return "$pagePart${state.chapterIndex + 1} / ${state.chapterCount.coerceAtLeast(1)} 章"
 }
