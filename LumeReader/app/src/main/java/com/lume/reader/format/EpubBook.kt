@@ -236,7 +236,7 @@ class EpubBook private constructor(
                         emptyList()
                     } else {
                         // 章节预加载只解析 XHTML 文本结构，不遍历图片 ZIP 条目；图片头信息与位图均延迟到可视区域。
-                        val blocks = HtmlBlocks.parse(raw, chapter.path.substringBeforeLast('/', ""))
+                        val blocks = HtmlBlocks.parse(raw, chapter?.path?.substringBeforeLast('/', "").orEmpty())
                         if (closed) emptyList() else synchronized(chapterCache) {
                             if (closed) emptyList() else chapterCache[index] ?: blocks.also { chapterCache[index] = it }
                         }
