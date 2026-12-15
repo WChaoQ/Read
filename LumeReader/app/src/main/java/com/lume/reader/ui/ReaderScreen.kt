@@ -214,6 +214,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
             else -> {
                 EpubReaderView(
                     blocks = vm.doc.blocks,
+                    chapterStartIndices = vm.chapterStartBlockIndices,
                     style = style,
                     vertical = true,
                     seek = vm.seekRequest,
@@ -368,6 +369,7 @@ private class RelayoutMemo {
 @Composable
 internal fun EpubBlockReader(
     blocks: List<Block>,
+    chapterStartIndices: Set<Int> = emptySet(),
     style: ReaderStyle,
     vertical: Boolean,
     seek: SeekTarget?,
@@ -548,6 +550,7 @@ internal fun EpubBlockReader(
             val activeBridge = remember(snapshot.chapterId) { bridgeHolder.value }
             NativeReaderView(
                 blocks = shownBlocks,
+                chapterStartIndices = chapterStartIndices,
                 pages = pages,
                 style = style,
                 pageHeightPx = heightPx,
