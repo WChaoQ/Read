@@ -531,7 +531,7 @@ private fun ContinuousReader(
             }
             val selected = (nearby.filter { it.second < first }.take(2) +
                 nearby.filter { it.second > lastVisible }.take(2)).distinctBy { it.first }
-            val targetWidth = (pageWidthPx - marginPx * 2).coerceAtLeast(64)
+            val targetWidth = pageWidthPx.coerceAtLeast(64)
             withContext(Dispatchers.IO) {
                 selected.forEach { (path, _) -> imageLoader(path, targetWidth) }
             }
