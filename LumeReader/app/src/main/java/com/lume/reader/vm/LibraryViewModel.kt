@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 class LibraryViewModel(
     private val repo: LibraryRepository,
     private val settingsRepo: SettingsRepository,
+    private val fonts: FontStore,
 ) : ViewModel() {
 
     val books = repo.books
@@ -29,7 +30,37 @@ class LibraryViewModel(
 
     val settings = settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
 
-    var importedFonts by mutableStateOf(fonts.list())\n        private set\n\n    fun importFont(uri: Uri, onResult: (String?) -> Unit) {\n        viewModelScope.launch {\n            val name = fonts.import(uri)\n            importedFonts = fonts.list()\n            if (name != null) {\n                withContext(Dispatchers.IO) { fonts.typeface(name) }\n                settingsRepo.setCustomFont(name)\n            }\n            onResult(name)\n        }\n    }\n\n    fun selectFont(name: String?) {\n        viewModelScope.launch {\n            if (name != null) withContext(Dispatchers.IO) { fonts.typeface(name) }\n            settingsRepo.setCustomFont(name)\n        }\n    }\n\n    fun deleteFont(name: String) {\n        viewModelScope.launch {\n            if (settingsRepo.settings.let { flow -> flow } != null) { /* settings state is applied by DataStore */ }\n            fonts.delete(name)\n            importedFonts = fonts.list()\n        }\n    }\n\n    var importing by mutableStateOf(false)
+    var importedFonts by mutableStateOf(fonts.list())
+        private set
+
+    fun importFont(uri: Uri, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val name = fonts.import(uri)
+            importedFonts = fonts.list()
+            if (name != null) {
+                withContext(Dispatchers.IO) { fonts.typeface(name) }
+                settingsRepo.setCustomFont(name)
+            }
+            onResult(name)
+        }
+    }
+
+    fun selectFont(name: String?) {
+        viewModelScope.launch {
+            if (name != null) withContext(Dispatchers.IO) { fonts.typeface(name) }
+            settingsRepo.setCustomFont(name)
+        }
+    }
+
+    fun deleteFont(name: String) {
+        viewModelScope.launch {
+            if (settings.value.customFont == name) settingsRepo.setCustomFont(null)
+            fonts.delete(name)
+            importedFonts = fonts.list()
+        }
+    }
+
+    var importing by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
 
