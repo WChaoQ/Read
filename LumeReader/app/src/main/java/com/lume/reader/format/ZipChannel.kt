@@ -5,6 +5,7 @@ import java.io.EOFException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.zip.Inflater
+import java.util.Locale
 
 /**
  * 极简 ZIP 随机读取器：直接在 FileChannel 上解析 central directory，
@@ -22,6 +23,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
     )
 
     private val entries = LinkedHashMap<String, Entry>()
+    private val lowerCaseNames = HashMap<String, String>()
     @Volatile private var closed = false
 
     private companion object {
@@ -33,6 +35,10 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
     }
 
     val names: Set<String> get() = entries.keys
+
+    /** O(1) fallback for EPUB archives whose href casing differs from ZIP entry names. */
+    fun findNameIgnoreCase(name: String): String? =
+        if (closed) null else lowerCaseNames[name.lowercase(Locale.ROOT)]
 
     /** 返回条目声明的解压大小，供图片等资源在分配内存前执行更严格的专用上限。 */
     fun entrySize(name: String): Long? = if (closed) null else entries[name]?.size
@@ -97,6 +103,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
             val localOffset = u32(b, pos + 42)
             val name = String(b, pos + 46, nameLen, Charsets.UTF_8)
             entries[name] = Entry(name, method, compSize.toLong(), size.toLong(), localOffset.toLong())
+            lowerCaseNames.putIfAbsent(name.lowercase(Locale.ROOT), name)
             pos += 46 + nameLen + extraLen + commentLen
         }
     }
