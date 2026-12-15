@@ -17,8 +17,8 @@ android {
         applicationId = "com.lume.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 45
-        versionName = "1.20.2"
+        versionCode = 46
+        versionName = "1.20.3"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -27,6 +27,8 @@ android {
             applicationIdSuffix = ""
         }
         release {
+            // 使用本地 debug keystore 签署可安装的 Release 变体；Play 发布需替换为私有发布密钥。
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
