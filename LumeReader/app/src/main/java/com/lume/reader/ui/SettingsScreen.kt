@@ -156,7 +156,7 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsSection("字体管理", Icons.Rounded.FontDownload, "导入、启用或删除字体文件")
+            SettingsSection("字体管理", Icons.Rounded.FontDownload, "导入和删除字体文件")
             SettingsSolidCard {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (importedFonts.isEmpty()) {
