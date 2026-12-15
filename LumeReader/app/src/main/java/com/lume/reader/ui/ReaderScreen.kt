@@ -214,6 +214,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
             else -> {
                 EpubReaderView(
                     blocks = vm.doc.blocks,
+                    chapterStartIndices = vm.chapterStartBlockIndices,
                     style = style,
                     vertical = true,
                     seek = vm.seekRequest,
@@ -368,6 +369,7 @@ private class RelayoutMemo {
 @Composable
 internal fun EpubBlockReader(
     blocks: List<Block>,
+    chapterStartIndices: Set<Int> = emptySet(),
     style: ReaderStyle,
     vertical: Boolean,
     seek: SeekTarget?,
@@ -493,10 +495,11 @@ internal fun EpubBlockReader(
             // 向后续翻时衔接页已把列表停在切章前的画面，不能再跳到新章第 0 页
             if (bridgeHolder.value != null && target.ratio <= 0.001f) return@LaunchedEffect
             val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
-            pageTarget = if (byAnchor >= 0) {
+            pageTarget = if (vertical) {
+                target.anchorBlock.takeIf { it in blocks.indices }
+                    ?: resolveContinuousTargetBlock(blocks.size, target.ratio)
+            } else if (byAnchor >= 0) {
                 byAnchor
-            } else if (vertical) {
-                resolveContinuousTargetBlock(blocks.size, target.ratio)
             } else {
                 (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
             }
@@ -510,9 +513,13 @@ internal fun EpubBlockReader(
             when {
                 target != null -> {
                     val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
-                    byAnchor.takeIf { it >= 0 }
-                        ?: if (vertical) resolveContinuousTargetBlock(blocks.size, target.ratio)
-                        else (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
+                    if (vertical) {
+                        target.anchorBlock.takeIf { it in blocks.indices }
+                            ?: resolveContinuousTargetBlock(blocks.size, target.ratio)
+                    } else {
+                        byAnchor.takeIf { it >= 0 }
+                            ?: (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
+                    }
                 }
                 relayout.hasPosition && relayout.blockIndex >= 0 -> {
                     if (vertical) relayout.blockIndex
@@ -543,6 +550,7 @@ internal fun EpubBlockReader(
             val activeBridge = remember(snapshot.chapterId) { bridgeHolder.value }
             NativeReaderView(
                 blocks = shownBlocks,
+                chapterStartIndices = chapterStartIndices,
                 pages = pages,
                 style = style,
                 pageHeightPx = heightPx,

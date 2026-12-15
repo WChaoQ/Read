@@ -1,6 +1,7 @@
 package com.lume.reader.ui
 
 import com.lume.reader.ui.reader.shouldPreserveChapterBridge
+import com.lume.reader.vm.resolveChapterIndexForBlock
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -36,5 +37,20 @@ class ContinuousChapterTargetTest {
     fun chapterBridgeIsKeptWhenPreviousChapterFillsViewport() {
         assertEquals(true, shouldPreserveChapterBridge(999, 1000))
         assertEquals(true, shouldPreserveChapterBridge(1000, 1000))
+    }
+    
+    @Test
+    fun globalStreamBlockMapsToItsContainingChapter() {
+        val starts = listOf(0, 4, 9, 15)
+        assertEquals(0, resolveChapterIndexForBlock(starts, 0))
+        assertEquals(0, resolveChapterIndexForBlock(starts, 3))
+        assertEquals(1, resolveChapterIndexForBlock(starts, 4))
+        assertEquals(2, resolveChapterIndexForBlock(starts, 14))
+        assertEquals(3, resolveChapterIndexForBlock(starts, 15))
+    }
+
+    @Test
+    fun emptyChaptersWithRepeatedStartOffsetsResolveToTheLastMatchingChapter() {
+        assertEquals(2, resolveChapterIndexForBlock(listOf(0, 3, 3, 8), 3))
     }
 }
