@@ -648,10 +648,10 @@ private fun BlockView(
                 }
             }
             val fallbackHeight = Paginator.imageHeight(pageWidthPx.toFloat(), pageHeightPx, block.imageRatio)
-            val heightPx = bitmap?.let { bmp ->
+            val heightPx: Int = bitmap?.let { bmp ->
                 (targetWidth.coerceAtLeast(1) * (bmp.height.toFloat() / bmp.width.coerceAtLeast(1)))
-                    .roundToInt().coerceIn(1, (pageHeightPx.coerceAtLeast(1) * 2))
-            } ?: fallbackHeight
+                    .roundToInt().coerceIn(1, pageHeightPx.coerceAtLeast(1) * 2)
+            } ?: fallbackHeight.roundToInt().coerceAtLeast(1)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
