@@ -65,7 +65,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -102,9 +101,7 @@ fun ReaderSettingsSheet(
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.78f).background(
-                Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceContainerLow))
-            )
+            Modifier.fillMaxWidth().fillMaxHeight(0.78f).background(MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
             // 标题栏常驻，不随设置项滚动
             Row(
