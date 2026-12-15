@@ -15,6 +15,7 @@ import com.lume.reader.vm.SeekTarget
 @Composable
 fun EpubReaderView(
     blocks: List<Block>,
+    chapterStartIndices: Set<Int> = emptySet(),
     style: ReaderStyle,
     vertical: Boolean,
     seek: SeekTarget?,
@@ -34,6 +35,7 @@ fun EpubReaderView(
 ) {
     EpubBlockReader(
         blocks = blocks,
+        chapterStartIndices = chapterStartIndices,
         style = style,
         vertical = vertical,
         seek = seek,
