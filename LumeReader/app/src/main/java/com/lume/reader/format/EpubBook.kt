@@ -58,7 +58,7 @@ class EpubBook private constructor(
     data class Chapter(val path: String, val title: String)
 
     init {
-        val container = read("META-INF/container.xml")?.let { TextRead.decode(it) }
+        val container = read("META-INF/container.xml")?.let { EpubTextDecoder.decode(it) }
         var opfPath = container?.let {
             fullPathRe.find(it)?.groupValues?.get(1)
         }
@@ -145,13 +145,13 @@ class EpubBook private constructor(
     }
 
     private fun parseNav(path: String): List<TocEntry> {
-        val html = read(path)?.let { TextRead.decode(it) } ?: return emptyList()
+        val html = read(path)?.let { EpubTextDecoder.decode(it) } ?: return emptyList()
         val base = path.substringBeforeLast('/', "")
         return NavTocParser.parseNav(html, base)
     }
 
     private fun parseNcx(path: String): List<TocEntry> {
-        val xml = read(path)?.let { TextRead.decode(it) } ?: return emptyList()
+        val xml = read(path)?.let { EpubTextDecoder.decode(it) } ?: return emptyList()
         val base = path.substringBeforeLast('/', "")
         return NavTocParser.parseNcx(xml, base)
     }
@@ -199,7 +199,7 @@ class EpubBook private constructor(
     private fun headingTitleOf(path: String): String? {
         // 只读前 12KB，不再为取一个标题解压整章；charsetOf 会容忍前缀末尾被截断的多字节字符
         val bytes = zipReadPrefix(path, 12 * 1024) ?: return null
-        val (charset, skip) = TextRead.charsetOf(bytes)
+        val (charset, skip) = EpubTextDecoder.charsetOf(bytes)
         val head = String(bytes, skip, bytes.size - skip, charset)
         val titleTag = titleTagRe.find(head)
             ?.groupValues?.get(1)?.let { stripTags(it) }
@@ -217,7 +217,7 @@ class EpubBook private constructor(
     /** 返回章节 <body> 内的 HTML。 */
     fun chapterBody(index: Int): String {
         val chapter = chapters.getOrNull(index) ?: return ""
-        val raw = read(chapter.path)?.let { TextRead.decode(it) } ?: return ""
+        val raw = read(chapter.path)?.let { EpubTextDecoder.decode(it) } ?: return ""
         return raw
     }
 
@@ -228,7 +228,7 @@ class EpubBook private constructor(
         // 这样后台预取相邻章不会阻塞当前章的读取（预取与翻章常并发发生）。
         synchronized(chapterCache) { chapterCache[index]?.let { return it } }
         val chapter = chapters.getOrNull(index) ?: return emptyList()
-        val raw = read(chapter.path)?.let { TextRead.decode(it) } ?: return emptyList()
+        val raw = read(chapter.path)?.let { EpubTextDecoder.decode(it) } ?: return emptyList()
         val dir = chapter.path.substringBeforeLast('/', "")
         val parsed = HtmlBlocks.parse(raw, dir)
         // 补上图片真实高宽比：默认 0.66 会把竖图压扁、横图拉高，分页预留与显示都会错
