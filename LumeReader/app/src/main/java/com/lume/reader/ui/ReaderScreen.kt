@@ -85,6 +85,11 @@ import com.lume.reader.vm.SeekTarget
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
+internal fun resolveContinuousTargetBlock(blockCount: Int, ratio: Float): Int {
+    if (blockCount <= 1) return 0
+    return (ratio.coerceIn(0f, 1f) * (blockCount - 1)).roundToInt()
+}
+
 @Composable
 fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<String> = emptyList(), onCustomFont: (String) -> Unit = {}) {
     val state = vm.state
@@ -487,6 +492,8 @@ internal fun EpubBlockReader(
             val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
             pageTarget = if (byAnchor >= 0) {
                 byAnchor
+            } else if (vertical) {
+                resolveContinuousTargetBlock(blocks.size, target.ratio)
             } else {
                 (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
             }
@@ -501,7 +508,8 @@ internal fun EpubBlockReader(
                 target != null -> {
                     val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
                     byAnchor.takeIf { it >= 0 }
-                        ?: (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
+                        ?: if (vertical) resolveContinuousTargetBlock(blocks.size, target.ratio)
+                        else (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
                 }
                 relayout.hasPosition && relayout.blockIndex >= 0 -> {
                     if (vertical) relayout.blockIndex
