@@ -19,14 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,11 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.lume.reader.data.Bookmark
 import com.lume.reader.data.TocItem
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 目录 / 书签面板。目录按 [TocItem.level] 还原树形层级：
@@ -61,14 +54,10 @@ import java.util.Locale
 fun TocSheet(
     toc: List<TocItem>,
     currentChapter: Int,
-    bookmarks: List<Bookmark>,
     onSelect: (TocItem) -> Unit,
-    onSelectBookmark: (Bookmark) -> Unit,
-    onDeleteBookmark: (Bookmark) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var tab by remember { mutableIntStateOf(0) }
 
     val ids = remember(toc) { toc.map { it.id } }
     val layout = remember(toc) { TocTree.layout(toc.map { it.level }) }
@@ -99,7 +88,6 @@ fun TocSheet(
     }
     val allCollapsed = collapsible.isNotEmpty() && collapsed.containsAll(collapsible)
 
-    val primaryLabel = "目录"
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -126,23 +114,6 @@ fun TocSheet(
                         )
                     }
                 }
-            }
-
-            TabRow(
-                selectedTabIndex = tab,
-                containerColor = Color.Transparent,
-                divider = {},
-            ) {
-                Tab(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    text = { Text("$primaryLabel · ${toc.size}") },
-                )
-                Tab(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    text = { Text("书签 · ${bookmarks.size}") },
-                )
             }
 
             Spacer(Modifier.height(8.dp))
