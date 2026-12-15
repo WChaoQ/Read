@@ -65,6 +65,15 @@ class ZipChannelTest {
     }
 
     @Test
+    fun `case insensitive lookup uses indexed entry names`() {
+        val file = buildZip(linkedMapOf("OEBPS/Images/Cover.PNG" to byteArrayOf(1, 2, 3)))
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            assertEquals("OEBPS/Images/Cover.PNG", zc.findNameIgnoreCase("oebps/images/cover.png"))
+            assertNull(zc.findNameIgnoreCase("oebps/images/missing.png"))
+        }
+    }
+
+    @Test
     fun `missing entry returns null`() {
         val file = buildZip(linkedMapOf("a.txt" to "hello".toByteArray()))
         ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
