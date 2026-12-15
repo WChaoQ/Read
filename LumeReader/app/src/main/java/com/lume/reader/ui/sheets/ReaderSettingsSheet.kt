@@ -1,8 +1,5 @@
 package com.lume.reader.ui.sheets
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,10 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.FormatAlignJustify
 import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.rounded.FormatSize
@@ -44,7 +36,6 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +43,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -74,7 +64,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lume.reader.data.ReaderSettings
@@ -83,22 +72,10 @@ import com.lume.reader.format.PaperColors
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * 字体导入的选择器类型：font 系列 MIME 覆盖常见文件管理器，x-font 前缀是老式声明，
- * application/octet-stream 作为兜底——部分文件管理器把 ttf/otf 归为未知二进制。
- * 真正是否支持仍由 FontStore.isSupported 校验，选错会给出提示。
- */
-private val FONT_MIMES = arrayOf(
-    "font/ttf", "font/otf", "font/ttc",
-    "application/x-font-ttf", "application/x-font-otf", "application/x-font-opentype",
-    "application/octet-stream",
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderSettingsSheet(
     settings: ReaderSettings,
-    importedFonts: List<String>,
     onDismiss: () -> Unit,
     onFontSize: (Int) -> Unit,
     onLineHeight: (Float) -> Unit,
@@ -106,27 +83,11 @@ fun ReaderSettingsSheet(
     onFontFamily: (Int) -> Unit,
     onPaper: (Int) -> Unit,
     onJustify: (Boolean) -> Unit,
-    onSelectFont: (String?) -> Unit,
-    onImportFont: (Uri, (String?) -> Unit) -> Unit,
-    onDeleteFont: (String) -> Unit,
     showLineHeight: Boolean = true,
     showMargin: Boolean = true,
     showJustify: Boolean = true,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var fontHint by remember { mutableStateOf<String?>(null) }
-    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            onImportFont(uri) { name ->
-                if (name != null) {
-                    onSelectFont(name)
-                    fontHint = null
-                } else {
-                    fontHint = "无法识别该字体，仅支持 ttf / otf / ttc 文件"
-                }
-            }
-        }
-    }
     // 与目录面板（TocSheet）保持同样的高度：两者都在 fillMaxHeight(0.78f) 内，
     // 呼出任一面板时正文被遮挡的比例一致，观感统一。
     ModalBottomSheet(
@@ -246,59 +207,6 @@ fun ReaderSettingsSheet(
                             checked = settings.justify,
                             onCheckedChange = onJustify,
                         )
-                    }
-                }
-
-                // ---------------------------------------------------------- 字体
-                SectionLabel(Icons.Rounded.TextFields, "字体")
-                SettingsCard {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            listOf("衬线", "无衬线", "等宽").forEachIndexed { index, label ->
-                                SegmentedButton(
-                                    selected = settings.customFont == null && settings.fontFamily == index,
-                                    onClick = { onFontFamily(index) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
-                                    label = { Text(label, fontSize = 13.sp) },
-                                )
-                            }
-                        }
-                        if (importedFonts.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                "已导入字体",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(importedFonts, key = { it }) { name ->
-                                    FontChip(
-                                        name = name,
-                                        selected = settings.customFont == name,
-                                        onSelect = { onSelectFont(name) },
-                                        onDelete = { onDeleteFont(name) },
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { fontPicker.launch(FONT_MIMES) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Rounded.FontDownload, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("导入字体（ttf / otf / ttc）", fontSize = 13.sp)
-                        }
-                        if (fontHint != null) {
-                            Text(
-                                fontHint.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
                     }
                 }
 
@@ -443,41 +351,6 @@ private fun SwitchItem(
             .clip(RoundedCornerShape(12.dp))
             .clickable { onCheckedChange(!checked) },
     )
-}
-
-@Composable
-private fun FontChip(
-    name: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(
-            selected = selected,
-            onClick = onSelect,
-            label = {
-                Text(
-                    name.substringBeforeLast('.'),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 110.dp),
-                )
-            },
-            leadingIcon = if (selected) {
-                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-            } else null,
-        )
-        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = "删除字体",
-                modifier = Modifier.size(15.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 }
 
 @Composable
