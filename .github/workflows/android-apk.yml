@@ -1,6 +1,11 @@
 name: Android APK
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'LumeReader/**'
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -12,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: Test and build APK
+    name: Test and build Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -40,12 +45,12 @@ jobs:
         working-directory: LumeReader
         run: |
           chmod +x ./gradlew
-          ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: LumeReader-1.20.2-debug
-          path: LumeReader/app/build/outputs/apk/debug/app-debug.apk
+          name: LumeReader-1.20.3-release
+          path: LumeReader/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
