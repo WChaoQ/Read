@@ -244,8 +244,6 @@ fun NativeReaderView(
     fun captureBridge(): ChapterBridge? {
         if (!vertical || blocks.isEmpty()) return null
         val carryCount = bridge?.slices?.size ?: 0
-        val firstBlock = (listState.firstVisibleItemIndex - carryCount)
-            .coerceIn(0, blocks.lastIndex)
         // 只保留当前视口真实可见的旧章块。旧实现一直保留到章末，
         // 图片密集章节会在切章时把大量图片项重新组合，造成明显掉帧。
         val visible = listState.layoutInfo.visibleItemsInfo
