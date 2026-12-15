@@ -12,6 +12,9 @@ val hasReleaseSigning = releaseKeystoreFile.exists() &&
     !releaseStorePassword.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
+if (releaseKeystoreFile.exists() && !hasReleaseSigning) {
+    error("Release keystore exists, but one or more Android signing environment variables are missing.")
+}
 
 android {
     namespace = "com.lume.reader"
