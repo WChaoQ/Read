@@ -27,9 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
-import kotlin.math.roundToInt
-
-enum class ReaderKind { EPUB }
 
 /**
  * 落盘去重的键。旧的写法只比较「全书进度 + 章号」并加 0.0002 的模糊阈值：
@@ -51,7 +48,6 @@ data class ReaderState(
     val book: Book? = null,
     val loading: Boolean = true,
     val error: String? = null,
-    val kind: ReaderKind = ReaderKind.EPUB,
     val toc: List<TocItem> = emptyList(),
     /** 章节标题表：目录改成树形后条目数不再等于章节数，标题栏与书签不能再查 toc。 */
     val chapterTitles: List<String> = emptyList(),
@@ -206,7 +202,6 @@ class ReaderViewModel(
         val toc = bookFile.tocItems.ifEmpty { fallback }
         val index = book.chapterIndex.coerceIn(0, (bookFile.chapters.size - 1).coerceAtLeast(0))
         state = state.copy(
-            kind = ReaderKind.EPUB,
             toc = toc,
             chapterTitles = bookFile.chapters.map { it.title },
             chapterCount = bookFile.chapters.size,
