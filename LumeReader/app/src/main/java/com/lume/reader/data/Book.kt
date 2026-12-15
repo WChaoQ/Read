@@ -12,15 +12,6 @@ enum class BookFormat(val label: String, val ext: String) {
 }
 
 @Serializable
-data class Bookmark(
-    val label: String,
-    val chapterIndex: Int = 0,
-    val progress: Float = 0f,
-    val chapterProgress: Float = 0f,
-    val createdAt: Long = 0L,
-)
-
-@Serializable
 data class Book(
     val id: String,
     val fileName: String,
@@ -42,7 +33,6 @@ data class Book(
     val totalChapters: Int = 0,
     val coverFile: String? = null,
     val accentIndex: Int = 0,
-    val bookmarks: List<Bookmark> = emptyList(),
     /** 源文件的 SAF uri。书籍内容始终直接打开源文件，不复制、不落盘。 */
     val contentUri: String = "",
 ) {
