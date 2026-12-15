@@ -421,23 +421,6 @@ class ReaderViewModel(
         }
     }
 
-    /** 跳转面板按 1 起的章节号定位。 */
-    fun jumpToNumber(number: Int) {
-        val count = epub?.chapters?.size ?: return
-        if (count == 0) return
-        val index = (number - 1).coerceIn(0, count - 1)
-        if (index == state.chapterIndex) {
-            seekRequest = SeekTarget(0f)
-        } else {
-            pendingRestoreChapter = index
-            pendingRestoreRatio = 0f
-            pendingRestoreAnchorBlock = -1
-            pendingRestoreAnchorOffset = 0
-            pendingRestoreScrollFraction = 0f
-            openChapter(index, restore = true)
-        }
-    }
-
     fun imageBytes(path: String): ByteArray? {
         return runCatching { epub?.readImage(path) }.getOrNull()
     }
