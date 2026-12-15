@@ -2,12 +2,9 @@ package com.lume.reader.ui
 
 import android.app.Activity
 import android.graphics.Color as AndroidColor
-import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -32,8 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.automirrored.rounded.Toc
@@ -71,8 +66,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.lume.reader.LumeApp
 import com.lume.reader.format.Paper
-import com.lume.reader.ui.components.JumpPanel
-import com.lume.reader.ui.components.TopProgressRow
 import com.lume.reader.ui.reader.ChapterBridge
 import com.lume.reader.ui.reader.EpubImageCache
 import com.lume.reader.ui.reader.NativeReaderView
@@ -139,13 +132,10 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     // 置顶跳转面板：默认收起，只有点顶部进度行才展开（避免误触）
-    var jumpOpen by remember { mutableStateOf(false) }
-    var toast by remember { mutableStateOf<String?>(null) }
     // 固定引用，避免每次重组都产生新 lambda 传给阅读器
     val onToggleChrome: () -> Unit = remember {
         { if (jumpOpen) jumpOpen = false else chrome = !chrome }
     }
-    val jumpShowing = rememberUpdatedState(jumpOpen)
 
     val activity = LocalContext.current as? Activity
     val view = LocalView.current
@@ -162,11 +152,10 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
 
     // jumpOpen 参与 key：面板展开期间不收起顶栏，关闭后重新计时自动隐藏，
     // 不会出现「关掉面板后工具栏一直挂着不消失」。
-    LaunchedEffect(chrome, state.loading, jumpOpen) {
+    LaunchedEffect(chrome, state.loading) {
         if (chrome && !state.loading) {
             delay(3200)
-            // 跳转面板展开时不自动收起工具栏，否则面板会连同顶栏一起消失
-            if (!tocShowing && !settingsShowing && !jumpShowing.value) chrome = false
+            if (!tocShowing && !settingsShowing) chrome = false
         }
     }
 
@@ -205,25 +194,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
         }
     }
 
-    DisposableEffect(settings.keepAwake) {
-        val window = activity?.window
-        if (settings.keepAwake) {
-            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
-
-    LaunchedEffect(toast) {
-        if (toast != null) {
-            delay(1700)
-            toast = null
-        }
-    }
-
     val book = state.book
     val chapterTitle = state.chapterTitles.getOrNull(state.chapterIndex)
 
@@ -236,7 +206,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                 EpubReaderView(
                     blocks = vm.doc.blocks,
                     style = style,
-                    vertical = settings.readMode == 1,
+                    vertical = true,
                     seek = vm.seekRequest,
                     anchor = vm.anchorRequest,
                     onSeekConsumed = onSeekConsumed,
@@ -253,19 +223,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                     topInset = stableTop,
                 )
             }
-        }
-
-        // 跳转面板展开时拦截阅读区触摸：点击只关闭面板，不会翻页、也不会改动进度。
-        // 放在顶栏与底部栏之前绘制，两者仍在其上层可正常点击。
-        if (jumpOpen) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                    ) { jumpOpen = false }
-            )
         }
 
         // 顶栏只保留标题与操作按钮，不再承载进度控件
@@ -291,19 +248,13 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                     ink = inkColor,
                     muted = mutedColor,
                     accent = accentColor,
-                    bookmarked = vm.isBookmarked(),
                     onBack = onBack,
-                    onBookmark = {
-                        vm.toggleBookmark { added -> toast = if (added) "已添加书签" else "已移除书签" }
-                    },
-                    onToc = { jumpOpen = false; showToc = true },
-                    onSettings = { jumpOpen = false; showSettings = true },
+                    onToc = { showToc = true },
+                    onSettings = { showSettings = true },
                 )
             }
         }
 
-        // 屏幕下方：只读进度线 + 在其上方从底部展开的跳转面板。
-        // 面板内拖动/输入只预览、点「跳转」才落位，因此放回握持区也不会误触跳页。
         AnimatedVisibility(
             visible = chrome,
             enter = slideInVertically { it } + fadeIn(),
@@ -311,84 +262,42 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(paperColor.copy(alpha = 0f), paperColor.copy(alpha = 0.93f), paperColor)
-                        )
-                    )
+                Modifier.fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(paperColor.copy(alpha = 0f), paperColor.copy(alpha = 0.94f), paperColor)))
                     .navigationBarsPadding()
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
             ) {
-                AnimatedVisibility(
-                    visible = jumpOpen,
-                    enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
-                ) {
-                    JumpPanel(
-                        state = state,
-                        ink = inkColor,
-                        muted = mutedColor,
-                        accent = accentColor,
-                        surface = surfaceColor,
-                        border = borderColor,
-                        paperBg = paperColor,
-                        onDismiss = { jumpOpen = false },
-                        onJump = { number ->
-                            vm.jumpToNumber(number)
-                            chrome = false
-                        },
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${(state.chapterIndex + 1).coerceAtLeast(1)}/${state.chapterCount.coerceAtLeast(1)}章",
+                        color = accentColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.width(1.dp).height(14.dp).background(borderColor))
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        chapterTitle.orEmpty(),
+                        color = mutedColor,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                TopProgressRow(
-                    state = state,
-                    ink = inkColor,
-                    muted = mutedColor,
-                    accent = accentColor,
-                    expanded = jumpOpen,
-                    onClick = { chrome = true; jumpOpen = true },
-                )
             }
         }
-
-        AnimatedVisibility(
-            visible = toast != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                // 底部已有进度行，提示条上移避免与之重叠
-                .padding(bottom = 68.dp),
-        ) {
-            Text(
-                text = toast.orEmpty(),
-                color = paperColor,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(inkColor.copy(alpha = 0.90f))
-                    .padding(horizontal = 18.dp, vertical = 9.dp),
-            )
-        }
-    }
 
     if (showToc) {
         TocSheet(
             toc = state.toc,
             currentChapter = state.chapterIndex,
-            bookmarks = book?.bookmarks.orEmpty(),
             onSelect = { item ->
                 vm.goToToc(item)
                 showToc = false
                 chrome = false
             },
-            onSelectBookmark = { mark ->
-                vm.openBookmark(mark)
-                showToc = false
-                chrome = false
-            },
-            onDeleteBookmark = { mark -> vm.removeBookmark(mark) },
             onDismiss = { showToc = false },
         )
     }
@@ -402,10 +311,8 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             onLineHeight = { v -> vm.updateSetting { it.setLineHeight(v) } },
             onMargin = { v -> vm.updateSetting { it.setMargin(v) } },
             onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
-            onReadMode = { v -> vm.updateSetting { it.setReadMode(v) } },
             onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
             onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
-            onKeepAwake = { v -> vm.updateSetting { it.setKeepAwake(v) } },
             onSelectFont = { name -> vm.selectFont(name) },
             onImportFont = { uri, cb -> vm.importFont(uri, cb) },
             onDeleteFont = { name -> vm.deleteFont(name) },
@@ -690,9 +597,7 @@ private fun ReaderTopBar(
     ink: Color,
     muted: Color,
     accent: Color,
-    bookmarked: Boolean,
     onBack: () -> Unit,
-    onBookmark: () -> Unit,
     onToc: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -725,13 +630,6 @@ private fun ReaderTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        IconButton(onClick = onBookmark) {
-            Icon(
-                if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                contentDescription = "书签",
-                tint = if (bookmarked) accent else ink,
-            )
         }
         IconButton(onClick = onToc) {
             Icon(Icons.AutoMirrored.Rounded.Toc, contentDescription = "目录", tint = ink)
