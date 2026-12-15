@@ -91,8 +91,8 @@ class LibraryViewModel(
             fontOperationActive = true
             try {
                 if (settings.value.customFont == name) settingsRepo.setCustomFont(null)
-                fonts.delete(name)
-                importedFonts = fonts.list()
+                withContext(Dispatchers.IO) { fonts.delete(name) }
+                importedFonts = withContext(Dispatchers.IO) { fonts.list() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
