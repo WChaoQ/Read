@@ -307,7 +307,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     if (showSettings) {
         ReaderSettingsSheet(
             settings = settings,
-            importedFonts = vm.importedFonts,
             onDismiss = { showSettings = false },
             onFontSize = { v -> vm.updateSetting { it.setFontSize(v) } },
             onLineHeight = { v -> vm.updateSetting { it.setLineHeight(v) } },
@@ -315,9 +314,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
             onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
             onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
-            onSelectFont = { name -> vm.selectFont(name) },
-            onImportFont = { uri, cb -> vm.importFont(uri, cb) },
-            onDeleteFont = { name -> vm.deleteFont(name) },
         )
     }
 }
