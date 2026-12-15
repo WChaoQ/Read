@@ -150,7 +150,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     // 同一进程内再次进入本书时恢复上次位置（ViewModel 被复用、定位请求已被消费的情况）
     LaunchedEffect(vm) { vm.ensureRestore() }
 
-    // jumpOpen 参与 key：面板展开期间不收起顶栏，关闭后重新计时自动隐藏，
     // 不会出现「关掉面板后工具栏一直挂着不消失」。
     LaunchedEffect(chrome, state.loading) {
         if (chrome && !state.loading) {
