@@ -91,7 +91,7 @@ fun SettingsScreen(
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("应用图标", style = MaterialTheme.typography.titleMedium)
-                    Text("选择桌面上显示的 LumeReader 图标，切换后通常需要启动器刷新。", style = MaterialTheme.typography.bodySmall,
+                    Text("选择桌面上显示的 阅读 图标，切换后通常需要启动器刷新。", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val appIcons = listOf(
                         "绿色（默认）" to R.drawable.ic_app_green,
@@ -191,7 +191,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("LumeReader", style = MaterialTheme.typography.titleMedium)
+                                Text("阅读", style = MaterialTheme.typography.titleMedium)
                                 Text("舒适、安静的阅读空间", style = MaterialTheme.typography.bodySmall)
                             }
                             Box(Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
