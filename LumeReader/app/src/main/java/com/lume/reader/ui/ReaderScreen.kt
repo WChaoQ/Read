@@ -96,7 +96,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     val effectiveSettings = settings
     val systemDark = isSystemInDarkTheme()
     val paperSettings = effectiveSettings
-    val paper = remember(paperSettings.paper, systemDark, state.kind) { Paper.of(paperSettings, systemDark) }
+    val paper = remember(paperSettings.paper, systemDark) { Paper.of(paperSettings, systemDark) }
     val paperColor = remember(paper.bg) { Color(AndroidColor.parseColor(paper.bg)) }
     val inkColor = remember(paper.fg) { Color(AndroidColor.parseColor(paper.fg)) }
     val accentColor = remember(paper.accent) { Color(AndroidColor.parseColor(paper.accent)) }
@@ -114,7 +114,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
         onDispose { imageCache.clear() }
     }
 
-    // 稳定的回调引用：翻页 / 滚动只更新进度时，TextReader 的入参全部不变，
+    // 稳定的回调引用：翻页 / 滚动只更新进度时，EpubBlockReader 的入参全部不变，
     // 整段阅读器可以跳过重组，只让顶栏与进度条刷新——滚动更稳、也更省电。
     val onSeekConsumed: () -> Unit = remember(vm) { { vm.consumeSeek() } }
     val onAnchorConsumed: () -> Unit = remember(vm) { { vm.consumeAnchor() } }
