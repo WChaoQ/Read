@@ -160,7 +160,7 @@ fun SettingsScreen(
             }
 
             SettingsSection("字体管理", Icons.Rounded.FontDownload, "导入、启用或删除字体文件")
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            SettingsGradientCard {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -199,7 +199,7 @@ fun SettingsScreen(
             }
 
             SettingsSection("应用图标", Icons.Rounded.Palette, "选择桌面图标样式")
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            SettingsGradientCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val appIcons = listOf(
                         "绿色" to R.drawable.ic_app_green, "羊皮纸" to R.drawable.ic_app_parchment,
