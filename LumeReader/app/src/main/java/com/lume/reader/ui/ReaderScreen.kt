@@ -93,7 +93,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     val paper = remember(paperSettings.paper, systemDark) { Paper.of(paperSettings, systemDark) }
     val paperColor = remember(paper.bg) { Color(AndroidColor.parseColor(paper.bg)) }
     val inkColor = remember(paper.fg) { Color(AndroidColor.parseColor(paper.fg)) }
-    val accentColor = remember(paper.accent) { Color(AndroidColor.parseColor(paper.accent)) }
+    val accentColor = MaterialTheme.colorScheme.primary
     val mutedColor = remember(paper.muted) { Color(AndroidColor.parseColor(paper.muted)) }
     val surfaceColor = remember(paper.surface) { Color(AndroidColor.parseColor(paper.surface)) }
     val borderColor = remember(paper.border) { Color(AndroidColor.parseColor(paper.border)) }
