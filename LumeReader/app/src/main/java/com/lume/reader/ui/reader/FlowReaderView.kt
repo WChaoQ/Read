@@ -510,7 +510,7 @@ private fun ContinuousReader(
     // 图片密集章节：优先预热前方 3 张、后方 1 张图片。collectLatest 会丢弃
     // 已经滚过的旧预取队列，避免快速滑动时后台仍解码一串用户暂时看不到的图片。
     // 这里只预热位图缓存，不提前组合整章 LazyColumn 项。
-    LaunchedEffect(listState, blocks, carryCount, pageWidthPx, marginPx, imageLoader) {
+    LaunchedEffect(listState, blocks, carryCount, contentWidthPx, imageLoader) {
         snapshotFlow {
             val visible = listState.layoutInfo.visibleItemsInfo
             if (visible.isEmpty()) emptyList()
@@ -535,7 +535,7 @@ private fun ContinuousReader(
                 nearby.filter { it.second < first }.asReversed().take(1) +
                     nearby.filter { it.second > lastVisible }.take(3)
                 ).distinctBy { it.first }
-            val targetWidth = pageWidthPx.coerceAtLeast(64)
+            val targetWidth = contentWidthPx.coerceAtLeast(64)
             withContext(Dispatchers.IO) {
                 selected.forEach { (path, _) ->
                     if (!coroutineContext.isActive) return@withContext
@@ -546,6 +546,9 @@ private fun ContinuousReader(
     }
 
     val horizontalMargin = with(LocalDensity.current) { marginPx.toDp() }
+    // Decode against the actual inner column width (outer margins are removed here),
+    // so cached bitmaps are not needlessly larger than the pixels that will be drawn.
+    val contentWidthPx = (pageWidthPx - marginPx * 2).coerceAtLeast(1)
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize().pointerInput(onTap) {
@@ -582,7 +585,7 @@ private fun ContinuousReader(
                         // 连续滚动模式使用与解码后相同的 2 屏高度上限，避免占位图
                         // 初始被压成 0.92 屏、解码后突然扩张造成整列重新测量。
                         pageHeightPx = pageHeightPx.coerceAtLeast(1),
-                        pageWidthPx = pageWidthPx,
+                        pageWidthPx = contentWidthPx,
                         imageLoader = imageLoader,
                         continuousMode = true,
                     )
