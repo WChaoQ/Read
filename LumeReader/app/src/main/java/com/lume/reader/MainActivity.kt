@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
             val container = (application as LumeApp).container
             val libraryVm: LibraryViewModel = viewModel(factory = LumeViewModelFactory(container))
             val settings by libraryVm.settings.collectAsStateWithLifecycle()
+            LaunchedEffect(settings.appIcon) { setLauncherIcon(settings.appIcon) }
 
             LumeTheme(
                 themeMode = settings.themeMode,
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
                     libraryVm = libraryVm,
                     incoming = incoming,
                     onIncomingConsumed = { incoming = emptyList() },
+                    onAppIcon = { index -> libraryVm.setAppIcon(index); setLauncherIcon(index) },
                 )
             }
         }
@@ -120,6 +122,7 @@ private fun LumeRoot(
     libraryVm: LibraryViewModel,
     incoming: List<Uri>,
     onIncomingConsumed: () -> Unit,
+    onAppIcon: (Int) -> Unit,
 ) {
     var openBookId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -142,6 +145,7 @@ private fun LumeRoot(
             onThemeMode = libraryVm::setThemeMode,
             onDynamicColor = libraryVm::setDynamicColor,
             onSeed = libraryVm::setSeed,
+            onAppIcon = onAppIcon,
         )
     } else if (currentId == null) {
         LibraryScreen(
