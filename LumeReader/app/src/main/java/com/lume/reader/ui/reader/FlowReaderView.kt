@@ -506,6 +506,38 @@ private fun ContinuousReader(
         }
     }
 
+    // Preload a small window of nearby images in both directions without composing whole chapters.
+    LaunchedEffect(listState, blocks, carryCount, pageWidthPx, marginPx, imageLoader) {
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) emptyList()
+            else {
+                val first = visible.minOf { it.index }
+                val lastVisible = visible.maxOf { it.index }
+                (first - 3..lastVisible + 3).filter { it in 0 until itemCount }
+            }
+        }.distinctUntilChanged().collect { candidates ->
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) return@collect
+            val first = visible.minOf { it.index }
+            val lastVisible = visible.maxOf { it.index }
+            val before = candidates.filter { it < first }.asReversed()
+            val after = candidates.filter { it > lastVisible }
+            val nearby = (before + after).mapNotNull { index ->
+                val entry = entryAt(index) ?: return@mapNotNull null
+                val block = entry.blocks.getOrNull(entry.slice.blockIndex) ?: return@mapNotNull null
+                if (block.kind != BlockKind.IMAGE || block.rawContent != null) return@mapNotNull null
+                block.imagePath?.takeIf { it.isNotBlank() }?.let { it to index }
+            }
+            val selected = (nearby.filter { it.second < first }.take(2) +
+                nearby.filter { it.second > lastVisible }.take(2)).distinctBy { it.first }
+            val targetWidth = (pageWidthPx - marginPx * 2).coerceAtLeast(64)
+            withContext(Dispatchers.IO) {
+                selected.forEach { (path, _) -> imageLoader(path, targetWidth) }
+            }
+        }
+    }
+
     val horizontalMargin = with(LocalDensity.current) { marginPx.toDp() }
     LazyColumn(
         state = listState,
