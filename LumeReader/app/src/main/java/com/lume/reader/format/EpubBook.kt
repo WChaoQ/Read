@@ -223,15 +223,25 @@ class EpubBook private constructor(
         if (closed) return emptyList()
         val lock = chapterLocks.getOrPut(index) { Any() }
         return synchronized(lock) {
-            if (closed) return@synchronized emptyList()
-            synchronized(chapterCache) { chapterCache[index]?.let { return@synchronized it } }
-            val chapter = chapters.getOrNull(index) ?: return@synchronized emptyList()
-            val raw = read(chapter.path)?.let { EpubTextDecoder.decode(it) } ?: return@synchronized emptyList()
-            // 章节预加载只解析 XHTML 文本结构，不遍历图片 ZIP 条目；图片头信息与位图均延迟到可视区域。
-            val blocks = HtmlBlocks.parse(raw, chapter.path.substringBeforeLast('/', ""))
-            if (closed) return@synchronized emptyList()
-            synchronized(chapterCache) {
-                if (closed) emptyList() else chapterCache[index] ?: blocks.also { chapterCache[index] = it }
+            if (closed) {
+                emptyList()
+            } else {
+                val cached = synchronized(chapterCache) { chapterCache[index] }
+                if (cached != null) {
+                    cached
+                } else {
+                    val chapter = chapters.getOrNull(index)
+                    val raw = chapter?.let { read(it.path)?.let(EpubTextDecoder::decode) }
+                    if (raw == null) {
+                        emptyList()
+                    } else {
+                        // 章节预加载只解析 XHTML 文本结构，不遍历图片 ZIP 条目；图片头信息与位图均延迟到可视区域。
+                        val blocks = HtmlBlocks.parse(raw, chapter.path.substringBeforeLast('/', ""))
+                        if (closed) emptyList() else synchronized(chapterCache) {
+                            if (closed) emptyList() else chapterCache[index] ?: blocks.also { chapterCache[index] = it }
+                        }
+                    }
+                }
             }
         }
     }
@@ -281,6 +291,7 @@ class EpubBook private constructor(
         if (closed) return
         closed = true
         synchronized(chapterCache) { chapterCache.clear() }
+        chapterLocks.clear()
         runCatching { zip.close() }
         runCatching { pfd?.close() }
     }
