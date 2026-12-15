@@ -93,17 +93,10 @@ import com.lume.reader.data.Book
 import com.lume.reader.data.ReaderSettings
 import com.lume.reader.ui.components.BookCover
 
-private val filters = listOf("全部", "在读", "Markdown", "文本", "EPUB", "PDF")
+private val filters = listOf("全部", "在读", "EPUB")
 
-/**
- * 文件选择器只展示受支持的类型，避免用户在一堆图片/视频里找书。
- * 文本类型（text 通配）覆盖 md 与 txt；epub / pdf 显式声明；
- * application/octet-stream 作为兜底——部分文件管理器会把 .md / .epub 归为未知二进制，
- * 不带上它会导致这些文件在选择器里直接消失。
- */
+/** 文件选择器只展示 EPUB；octet-stream 兼容部分文件管理器的通用 MIME。 */
 private val importMimeTypes = arrayOf(
-    "text/*",
-    "application/pdf",
     "application/epub+zip",
     "application/octet-stream",
 )
@@ -159,10 +152,7 @@ fun LibraryScreen(
     val visible = remember(books, filter, query) {
         val filtered = when (filter) {
             1 -> books.filter { it.progress in 0.005f..0.999f }
-            2 -> books.filter { it.type.name == "MD" }
-            3 -> books.filter { it.type.name == "TXT" }
-            4 -> books.filter { it.type.name == "EPUB" }
-            5 -> books.filter { it.type.name == "PDF" }
+            2 -> books.filter { it.type.name == "EPUB" }
             else -> books
         }
         val q = query.trim()
@@ -351,7 +341,7 @@ private fun LibraryTopBar(
                 title = {
                     Column {
                         Text(
-                            "LUME READER",
+                            "阅读",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             letterSpacing = 2.4.sp,
@@ -748,7 +738,7 @@ private fun EmptyLibrary(onPickFiles: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "支持 Markdown、纯文本、EPUB 与 PDF\n文件只保存在本机，不上传任何地方",
+            "仅支持 EPUB 电子书\n文件只保存在本机，不上传任何地方",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
