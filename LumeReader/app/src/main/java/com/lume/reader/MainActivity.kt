@@ -40,8 +40,7 @@ class MainActivity : ComponentActivity() {
 
             LumeTheme(
                 themeMode = settings.themeMode,
-                dynamic = settings.dynamicColor,
-                seedIndex = settings.seed,
+                themeColor = settings.themeColor,
             ) {
                 LumeRoot(
                     container = container,
@@ -143,26 +142,19 @@ private fun LumeRoot(
             settings = settings,
             onBack = { showSettings = false },
             onThemeMode = libraryVm::setThemeMode,
-            onDynamicColor = libraryVm::setDynamicColor,
-            onSeed = libraryVm::setSeed,
+            onThemeColor = libraryVm::setThemeColor,
             onAppIcon = onAppIcon,
         )
     } else if (currentId == null) {
         LibraryScreen(
             books = books,
             libraryLoaded = booksState != null,
-            settings = settings,
             importing = libraryVm.importing,
-            filter = libraryVm.filter,
-            query = libraryVm.query,
             message = libraryVm.message,
             onClearMessage = libraryVm::clearMessage,
-            onFilterChange = libraryVm::applyFilter,
-            onQueryChange = libraryVm::applyQuery,
             onImportUris = { libraryVm.import(it) },
             onOpen = { openBookId = it.id },
             onDelete = libraryVm::delete,
-            onSetLibraryView = libraryVm::setLibraryView,
             onSettings = { showSettings = true },
         )
     } else {
