@@ -8,6 +8,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -138,48 +145,61 @@ private fun LumeRoot(
     }
 
     val currentId = openBookId
-    if (currentId == null && showSettings) {
-        SettingsScreen(
-            settings = settings,
-            importedFonts = libraryVm.importedFonts,
-            onBack = { showSettings = false },
-            onThemeMode = libraryVm::setThemeMode,
-            onThemePreset = libraryVm::setThemePreset,
-            onAppIcon = onAppIcon,
-            onImportFont = libraryVm::importFont,
-            onDeleteFont = libraryVm::deleteFont,
-        )
-    } else if (currentId == null) {
-        LibraryScreen(
-            books = books,
-            libraryLoaded = booksState != null,
-            importing = libraryVm.importing,
-            message = libraryVm.message,
-            onClearMessage = libraryVm::clearMessage,
-            onImportUris = { libraryVm.import(it) },
-            onOpen = { openBookId = it.id },
-            onDelete = libraryVm::delete,
-            onSettings = { showSettings = true },
-        )
-    } else {
-        val readerVm: ReaderViewModel = viewModel(
-            key = "reader-$currentId",
-            factory = LumeViewModelFactory(container, currentId),
-        )
-        BackHandler {
-            readerVm.persistNow()
-            readerVm.releaseSession()
-            openBookId = null
+    val route = currentId ?: if (showSettings) "__settings__" else "__library__"
+
+    AnimatedContent(
+        targetState = route,
+        transitionSpec = {
+            (slideInHorizontally(initialOffsetX = { it / 28 }, animationSpec = tween(180)) +
+                fadeIn(animationSpec = tween(180))) togetherWith
+                (slideOutHorizontally(targetOffsetX = { -it / 36 }, animationSpec = tween(140)) +
+                    fadeOut(animationSpec = tween(140)))
+        },
+        label = "root-screen-transition",
+    ) { targetRoute ->
+        when (targetRoute) {
+            "__settings__" -> SettingsScreen(
+                settings = settings,
+                importedFonts = libraryVm.importedFonts,
+                onBack = { showSettings = false },
+                onThemeMode = libraryVm::setThemeMode,
+                onThemePreset = libraryVm::setThemePreset,
+                onAppIcon = onAppIcon,
+                onImportFont = libraryVm::importFont,
+                onDeleteFont = libraryVm::deleteFont,
+            )
+
+            "__library__" -> LibraryScreen(
+                books = books,
+                libraryLoaded = booksState != null,
+                importing = libraryVm.importing,
+                message = libraryVm.message,
+                onClearMessage = libraryVm::clearMessage,
+                onImportUris = { libraryVm.import(it) },
+                onOpen = { openBookId = it.id },
+                onDelete = libraryVm::delete,
+                onSettings = { showSettings = true },
+            )
+
+            else -> {
+                val readerVm: ReaderViewModel = viewModel(
+                    key = "reader-$targetRoute",
+                    factory = LumeViewModelFactory(container, targetRoute),
+                )
+                BackHandler(enabled = currentId == targetRoute) {
+                    readerVm.persistNow()
+                    openBookId = null
+                }
+                ReaderScreen(
+                    vm = readerVm,
+                    importedFonts = libraryVm.importedFonts,
+                    onCustomFont = libraryVm::selectFont,
+                    onBack = {
+                        readerVm.persistNow()
+                        openBookId = null
+                    },
+                )
+            }
         }
-        ReaderScreen(
-            vm = readerVm,
-            importedFonts = libraryVm.importedFonts,
-            onCustomFont = libraryVm::selectFont,
-            onBack = {
-                readerVm.persistNow()
-                readerVm.releaseSession()
-                openBookId = null
-            },
-        )
     }
 }
