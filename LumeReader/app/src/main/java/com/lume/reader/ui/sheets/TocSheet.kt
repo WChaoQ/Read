@@ -38,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,9 +79,7 @@ fun TocSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            Modifier.fillMaxHeight(0.78f).background(
-                Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceContainerLow))
-            )
+            Modifier.fillMaxHeight(0.78f).background(MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, bottom = 10.dp),
@@ -133,7 +130,7 @@ private fun TocRow(
     val accent = MaterialTheme.colorScheme.primary
     Row(
         Modifier.fillMaxWidth()
-            .background(if (active) Brush.horizontalGradient(listOf(accent.copy(alpha = 0.14f), Color.Transparent)) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)) )
+            .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .clickable(onClick = onRowClick)
             .padding(start = (16 + depth.coerceAtMost(5) * 16).dp, top = 10.dp, end = 18.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
