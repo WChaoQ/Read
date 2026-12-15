@@ -21,47 +21,30 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Lume">
 
-            <!-- 从文件管理器 / 其他应用「打开方式」进入 -->
+            <!-- 从文件管理器或其他应用打开 EPUB -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-                <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/epub+zip" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="text/markdown" />
-                <data android:mimeType="text/x-markdown" />
             </intent-filter>
-
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:pathPattern=".*\\.epub" />
-                <data android:pathPattern=".*\\.md" />
-                <data android:pathPattern=".*\\.markdown" />
-                <data android:pathPattern=".*\\.txt" />
             </intent-filter>
-
-            <!-- 分享到 Lume -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/epub+zip" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="text/markdown" />
             </intent-filter>
-
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/epub+zip" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="text/markdown" />
             </intent-filter>
         </activity>
 
