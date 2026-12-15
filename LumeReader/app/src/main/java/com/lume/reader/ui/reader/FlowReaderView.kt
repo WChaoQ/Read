@@ -514,7 +514,8 @@ private fun ContinuousReader(
             else {
                 val first = visible.minOf { it.index }
                 val lastVisible = visible.maxOf { it.index }
-                (first - 3..lastVisible + 3).filter { it in 0 until itemCount }
+                (first - visible.size.coerceAtLeast(2)..lastVisible + visible.size.coerceAtLeast(2))
+                    .filter { it in 0 until itemCount }
             }
         }.distinctUntilChanged().collect { candidates ->
             val visible = listState.layoutInfo.visibleItemsInfo
