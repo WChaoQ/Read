@@ -108,4 +108,6 @@ class LibraryViewModel(
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepo.setDynamicColor(enabled) }
 
     fun setSeed(index: Int) = viewModelScope.launch { settingsRepo.setSeed(index) }
+
+    fun setAppIcon(index: Int) = viewModelScope.launch { settingsRepo.setAppIcon(index) }
 }
