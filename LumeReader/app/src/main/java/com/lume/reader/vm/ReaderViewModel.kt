@@ -270,10 +270,13 @@ class ReaderViewModel(
             // 任务只保留最近邻章节，EpubBook 使用有界 LRU 控制长期内存。
             prefetchJob = viewModelScope.launch(Dispatchers.IO) {
                 val bookRef = epub ?: return@launch
+                // 优先预取下一章；短暂让出时间片后再预取上一章。
+                // 新的切章请求会取消此任务，避免旧方向的预取与当前章节争抢 I/O。
                 val neighbors = listOf(target + 1, target - 1)
-                for (neighbor in neighbors) {
+                for ((position, neighbor) in neighbors.withIndex()) {
                     if (bookRef !== epub) break
                     if (neighbor !in bookRef.chapters.indices) continue
+                    if (position == 1) delay(180)
                     try {
                         bookRef.chapterBlocks(neighbor)
                     } catch (cancelled: CancellationException) {
