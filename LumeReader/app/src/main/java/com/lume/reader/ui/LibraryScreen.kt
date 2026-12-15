@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Settings
@@ -121,7 +121,7 @@ fun LibraryScreen(
             books.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                        Icon(Icons.Outlined.AutoStories, contentDescription = null,
+                        Icon(Icons.Rounded.AutoStories, contentDescription = null,
                             modifier = Modifier.padding(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                     Text("书架还是空的", style = MaterialTheme.typography.titleLarge)
