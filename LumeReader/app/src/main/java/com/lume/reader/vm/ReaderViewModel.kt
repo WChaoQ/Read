@@ -96,6 +96,8 @@ class ReaderViewModel(
     private var combinedBlocks: List<com.lume.reader.format.Block> = emptyList()
     private var chapterStarts: List<Int> = emptyList()
     private var chapterEnds: List<Int> = emptyList()
+    var chapterStartBlockIndices: Set<Int> = emptySet()
+        private set
     private var pendingRestoreChapter: Int = -1
     private var pendingRestoreRatio: Float = 0f
     private var pendingRestoreAnchorBlock: Int = -1
@@ -185,6 +187,7 @@ class ReaderViewModel(
         combinedBlocks = all.toList()
         chapterStarts = starts
         chapterEnds = ends
+        chapterStartBlockIndices = starts.drop(1).filter { it > 0 && it < all.size }.toSet()
 
         val fallback = bookFile.chapters.mapIndexed { index, chapter ->
             TocItem(title = chapter.title, level = 0, anchor = "ch$index", chapterIndex = index)
@@ -452,6 +455,7 @@ class ReaderViewModel(
         combinedBlocks = emptyList()
         chapterStarts = emptyList()
         chapterEnds = emptyList()
+        chapterStartBlockIndices = emptySet()
         seekRequest = null
         anchorRequest = null
         pendingRestoreChapter = -1
