@@ -24,8 +24,8 @@ class EpubBook private constructor(
     private val spineIds = mutableListOf<String>()
 
     /** 仅保留当前章与下一章：控制长篇 EPUB 的块对象驻留量，同时照顾最常见的向前续读。 */
-    private val chapterCache = object : LinkedHashMap<Int, List<Block>>(2, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<Block>>?): Boolean = size > 2
+    private val chapterCache = object : LinkedHashMap<Int, List<Block>>(3, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<Block>>?): Boolean = size > 3
     }
 
     /** 图片真实高宽比 LRU：防止包含数千张插图的 EPUB 让路径表无限增长。 */
