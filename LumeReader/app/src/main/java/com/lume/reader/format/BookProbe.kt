@@ -1,10 +1,7 @@
 package com.lume.reader.format
 
-import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import com.lume.reader.data.BookFormat
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 
 /** EPUB 导入探测：仅接受 EPUB 容器，不再嗅探或解析其他文档格式。 */
 object BookProbe {
