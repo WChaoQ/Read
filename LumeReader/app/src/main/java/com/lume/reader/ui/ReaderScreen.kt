@@ -238,7 +238,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(paperColor, Color.lerp(paperColor, accentColor, 0.035f).copy(alpha = 0.96f), paperColor.copy(alpha = 0f))
+                            listOf(paperColor, paperColor.copy(alpha = 0.93f), paperColor.copy(alpha = 0f))
                         )
                     )
                     .padding(bottom = 20.dp)
