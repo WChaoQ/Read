@@ -86,7 +86,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
-fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
+fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<String> = emptyList()) {
     val state = vm.state
     val settings = vm.settings
     val effectiveSettings = settings
@@ -314,6 +314,8 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
             onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
             onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
+            importedFonts = importedFonts,
+            onCustomFont = { name -> vm.updateSetting { it.setCustomFont(name) } },
         )
     }
 }
