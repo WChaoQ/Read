@@ -4,8 +4,7 @@ import androidx.compose.ui.text.AnnotatedString
 import com.lume.reader.data.TocItem
 
 /**
- * 原生排版的文档模型：解析阶段一次性产出结构化块，渲染阶段只做「块 -> 文本」的布局，
- * 不再生成 HTML、不经过 WebView。
+ * EPUB 章节解析后的原生结构化内容模型。
  */
 enum class BlockKind { HEADING, PARAGRAPH, QUOTE, CODE, MATH, LIST, RULE, IMAGE, TABLE }
 
@@ -34,8 +33,6 @@ data class RichDoc(
     val toc: List<TocItem> = emptyList(),
     val title: String? = null,
     val words: Int = 0,
-    /** 原始 Markdown 源文本；非 Markdown 文档为空。 */
-    val rawMarkdown: String? = null,
 ) {
     val isEmpty: Boolean get() = blocks.isEmpty()
 }
