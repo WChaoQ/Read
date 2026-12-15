@@ -30,10 +30,10 @@ fun mix(a: Color, b: Color, t: Float): Color = Color(
     alpha = a.alpha + (b.alpha - a.alpha) * t,
 )
 
-private val LightBackground = Color(0xFFF4F5F0)
-private val LightSurface = Color(0xFFFBFCF8)
-private val DarkBackground = Color(0xFF101A16)
-private val DarkSurface = Color(0xFF17231C)
+private val LightBackground = Color(0xFFF6F7F5)
+private val LightSurface = Color(0xFFFFFFFF)
+private val DarkBackground = Color(0xFF111318)
+private val DarkSurface = Color(0xFF1A1D23)
 
 fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
     darkColorScheme(
@@ -53,12 +53,12 @@ fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
         onBackground = Color(0xFFE5EAE4),
         surface = DarkSurface,
         onSurface = Color(0xFFE5EAE4),
-        surfaceVariant = Color(0xFF26352D),
+        surfaceVariant = Color(0xFF30343B),
         onSurfaceVariant = Color(0xFFBEC9C0),
-        surfaceContainer = Color(0xFF1C261F),
-        surfaceContainerHigh = Color(0xFF253128),
+        surfaceContainer = Color(0xFF20242B),
+        surfaceContainerHigh = Color(0xFF292E36),
         outline = Color(0xFF84958A),
-        outlineVariant = Color(0xFF35473C),
+        outlineVariant = Color(0xFF3B414A),
         error = Color(0xFFFFB4AB),
         onError = Color(0xFF690005),
     )
@@ -68,9 +68,9 @@ fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
         onPrimary = Color.White,
         primaryContainer = mix(seed, Color.White, 0.88f),
         onPrimaryContainer = Color(0xFF203A2B),
-        secondary = Color(0xFF59665C),
+        secondary = Color(0xFF58615A),
         onSecondary = Color.White,
-        secondaryContainer = Color(0xFFE0E8DE),
+        secondaryContainer = Color(0xFFE6EAE5),
         onSecondaryContainer = Color(0xFF27352B),
         tertiary = Color(0xFF805B45),
         onTertiary = Color.White,
@@ -80,10 +80,10 @@ fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
         onBackground = Color(0xFF202720),
         surface = LightSurface,
         onSurface = Color(0xFF202720),
-        surfaceVariant = Color(0xFFE8ECE5),
+        surfaceVariant = Color(0xFFE9ECE9),
         onSurfaceVariant = Color(0xFF58635A),
-        surfaceContainer = Color(0xFFF0F2EC),
-        surfaceContainerHigh = Color(0xFFE8ECE4),
+        surfaceContainer = Color(0xFFEFF1EE),
+        surfaceContainerHigh = Color(0xFFE6EAE6),
         outline = Color(0xFF778278),
         outlineVariant = Color(0xFFD3DBD1),
         error = Color(0xFFBA1A1A),
