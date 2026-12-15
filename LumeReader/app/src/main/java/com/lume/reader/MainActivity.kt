@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
 
             LumeTheme(
                 themeMode = settings.themeMode,
-                themeColor = settings.themeColor,
+                themePreset = settings.themePreset,
             ) {
                 LumeRoot(
                     container = container,
@@ -144,7 +144,7 @@ private fun LumeRoot(
             importedFonts = libraryVm.importedFonts,
             onBack = { showSettings = false },
             onThemeMode = libraryVm::setThemeMode,
-            onThemeColor = libraryVm::setThemeColor,
+            onThemePreset = libraryVm::setThemePreset,
             onAppIcon = onAppIcon,
             onSelectFont = libraryVm::selectFont,
             onImportFont = libraryVm::importFont,
