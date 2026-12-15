@@ -25,7 +25,7 @@ class EpubBook private constructor(
     // 同一章节的预取与用户翻章共用一个解析锁，避免取消预取后又重复解压/解析同一章。
     private val chapterLocks = ConcurrentHashMap<Int, Any>()
 
-    /** 仅保留当前章与下一章：控制长篇 EPUB 的块对象驻留量，同时照顾最常见的向前续读。 */
+    /** 有界 LRU：当前章与相邻章可复用，避免长篇 EPUB 的块对象无限驻留。 */
     private val chapterCache = object : LinkedHashMap<Int, List<Block>>(3, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<Block>>?): Boolean = size > 3
     }
@@ -221,7 +221,7 @@ class EpubBook private constructor(
     /** 直接把章节解析成原生排版块，图片路径保留为 zip 内相对路径。带 LRU 缓存。 */
     fun chapterBlocks(index: Int): List<Block> {
         if (closed) return emptyList()
-        val lock = chapterLocks.getOrPut(index) { Any() }
+        val lock = chapterLocks.computeIfAbsent(index) { Any() }
         return synchronized(lock) {
             if (closed) {
                 emptyList()
@@ -339,7 +339,7 @@ class EpubBook private constructor(
     private fun safeText(parser: XmlPullParser): String? = runCatching { parser.nextText() }.getOrNull()
 
     companion object {
-        private const val MAX_IMAGE_ENTRY_BYTES = 32L * 1024L * 1024L
+        private const val MAX_IMAGE_ENTRY_BYTES = 24L * 1024L * 1024L
 
         fun open(pfd: ParcelFileDescriptor): EpubBook {
             val channel = FileInputStream(pfd.fileDescriptor).channel
