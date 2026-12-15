@@ -17,8 +17,8 @@ android {
         applicationId = "com.lume.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 38
-        versionName = "1.17.0"
+        versionCode = 39
+        versionName = "1.18.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -64,12 +64,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     // AndroidSVG：在本地将 EPUB 中的 SVG 矢量图片按需栅格化，不依赖 WebView。
     implementation("com.caverock:androidsvg-aar:1.4")
-    implementation("org.commonmark:commonmark:0.24.0")
-    implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
-    implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.24.0")
-    implementation("org.commonmark:commonmark-ext-autolink:0.24.0")
-    implementation("org.commonmark:commonmark-ext-footnotes:0.24.0")
-    implementation("org.commonmark:commonmark-ext-task-list-items:0.24.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
