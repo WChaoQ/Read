@@ -38,6 +38,10 @@ class EpubBook private constructor(
     private val headingTagRe = Regex("<h[1-3][^>]*>([\\s\\S]*?)</h[1-3]>", RegexOption.IGNORE_CASE)
     private val tagRe = Regex("<[^>]+>")
     private val spaceRe = Regex("\\s+")
+    private val embeddedStyleRe = Regex("<style\\b[^>]*>([\\s\\S]*?)</style>", RegexOption.IGNORE_CASE)
+    private val linkTagRe = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
+    private val relAttrRe = Regex("""\\brel\\s*=\\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    private val hrefAttrRe = Regex("""\\bhref\\s*=\\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
     var title: String? = null
         private set
@@ -230,7 +234,8 @@ class EpubBook private constructor(
         val chapter = chapters.getOrNull(index) ?: return emptyList()
         val raw = read(chapter.path)?.let { EpubTextDecoder.decode(it) } ?: return emptyList()
         val dir = chapter.path.substringBeforeLast('/', "")
-        val parsed = HtmlBlocks.parse(raw, dir)
+        val styles = chapterStyles(raw, dir)
+        val parsed = HtmlBlocks.parse(raw, dir, styles)
         // 补上图片真实高宽比：默认 0.66 会把竖图压扁、横图拉高，分页预留与显示都会错
         val blocks = if (parsed.any { it.kind == BlockKind.IMAGE }) {
             parsed.map { b ->
@@ -249,6 +254,29 @@ class EpubBook private constructor(
             chapterCache[index] = blocks
         }
         return blocks
+    }
+
+    /**
+     * EPUB 的样式表与 XHTML 分开存放。读取当前章节引用的内嵌/外链 CSS，
+     * 交给轻量样式解析器处理常见文本样式；不把整本书的 CSS 常驻内存。
+     */
+    private fun chapterStyles(html: String, baseDir: String): String {
+        val out = StringBuilder()
+        embeddedStyleRe.findAll(html).forEach { match ->
+            out.append(match.groupValues[1]).append('\n')
+        }
+        for (tag in linkTagRe.findAll(html)) {
+            val rawTag = tag.value
+            val rel = relAttrRe.find(rawTag)?.groupValues?.get(1).orEmpty()
+            if (!rel.split(Regex("\\s+")).any { it.equals("stylesheet", true) }) continue
+            val href = hrefAttrRe.find(rawTag)?.groupValues?.get(1) ?: continue
+            val path = resolve(baseDir, href)
+            if (path.isBlank() || path.startsWith("http", true)) continue
+            read(path)?.let { bytes ->
+                out.append(EpubTextDecoder.decode(bytes)).append('\n')
+            }
+        }
+        return out.toString()
     }
 
     /** 只读图片文件头拿尺寸，不解码整张位图；结果按路径缓存。 */
