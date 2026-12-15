@@ -139,7 +139,7 @@ fun SettingsScreen(
                     Text("显示模式", style = MaterialTheme.typography.titleSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val modes = listOf(
-                            Triple("跟随系统", Icons.Rounded.Settings, 0),
+                            Triple("系统", Icons.Rounded.Settings, 0),
                             Triple("浅色", Icons.Rounded.LightMode, 1),
                             Triple("深色", Icons.Rounded.DarkMode, 2),
                         )
