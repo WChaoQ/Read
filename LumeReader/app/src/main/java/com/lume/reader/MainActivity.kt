@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
                     container = container,
                     libraryVm = libraryVm,
                     incoming = incoming,
+                    settings = settings,
                     onIncomingConsumed = { incoming = emptyList() },
                     onAppIcon = { index -> libraryVm.setAppIcon(index); setLauncherIcon(index) },
                 )
@@ -120,6 +121,7 @@ private fun LumeRoot(
     container: AppContainer,
     libraryVm: LibraryViewModel,
     incoming: List<Uri>,
+    settings: com.lume.reader.data.ReaderSettings,
     onIncomingConsumed: () -> Unit,
     onAppIcon: (Int) -> Unit,
 ) {
@@ -127,7 +129,6 @@ private fun LumeRoot(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val booksState by libraryVm.books.collectAsStateWithLifecycle()
     val books = booksState.orEmpty()
-    val settings by libraryVm.settings.collectAsStateWithLifecycle()
 
     LaunchedEffect(incoming) {
         if (incoming.isNotEmpty()) {
