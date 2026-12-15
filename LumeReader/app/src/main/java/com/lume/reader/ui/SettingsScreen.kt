@@ -85,7 +85,7 @@ fun SettingsScreen(
     var draft by remember(settings.themeColor) { mutableStateOf(settings.themeColor) }
     var fontHint by remember { mutableStateOf<String?>(null) }
     val normalized = draft.trim().let { if (it.startsWith("#")) it else "#$it" }
-    val parsed = runCatching { Color(android.graphics.Color.parseColor(normalized)) }.getOrNull()
+    val parsed = runCatching { Color(android.graphics.Color.parseColor(normalized)).copy(alpha = 1f) }.getOrNull()
     val valid = parsed != null && (normalized.length == 7 || normalized.length == 9)
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportFont(uri) { name ->
