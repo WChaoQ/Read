@@ -1,0 +1,27 @@
+package com.lume.reader.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ContinuousChapterTargetTest {
+    @Test
+    fun firstPositionMapsToFirstContentBlock() {
+        assertEquals(0, resolveContinuousTargetBlock(12, 0f))
+    }
+
+    @Test
+    fun lastPositionMapsToFinalContentBlock() {
+        assertEquals(11, resolveContinuousTargetBlock(12, 1f))
+    }
+
+    @Test
+    fun middlePositionMapsWithinContentBlockRange() {
+        assertEquals(6, resolveContinuousTargetBlock(12, 0.55f))
+    }
+
+    @Test
+    fun emptyAndSingleBlockChaptersRemainSafe() {
+        assertEquals(0, resolveContinuousTargetBlock(0, 1f))
+        assertEquals(0, resolveContinuousTargetBlock(1, 1f))
+    }
+}
