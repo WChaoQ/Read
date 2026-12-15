@@ -250,7 +250,7 @@ class EpubBook private constructor(
 
     /**
      * 图片比章节正文更容易造成瞬时内存峰值。先检查 ZIP 中声明的解压大小，
-     * 超过 32 MiB 的单张资源不进入位图解码链路，避免一次异常图片吃掉大量内存。
+     * 超过 16 MiB 的单张资源不进入位图解码链路，避免一次异常图片吃掉大量内存。
      */
     fun readImage(path: String): ByteArray? {
         if (closed) return null
