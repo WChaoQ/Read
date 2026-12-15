@@ -31,8 +31,14 @@ class LibraryViewModel(
 
     val settings = settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
 
-    var importedFonts by mutableStateOf(fonts.list())
+    var importedFonts by mutableStateOf<List<String>>(emptyList())
         private set
+
+    init {
+        viewModelScope.launch {
+            importedFonts = withContext(Dispatchers.IO) { fonts.list() }
+        }
+    }
 
     private var fontOperationActive = false
 
@@ -42,7 +48,7 @@ class LibraryViewModel(
             fontOperationActive = true
             try {
                 val name = fonts.import(uri)
-                importedFonts = fonts.list()
+                importedFonts = withContext(Dispatchers.IO) { fonts.list() }
                 if (name != null) {
                     withContext(Dispatchers.IO) { fonts.typeface(name) }
                     settingsRepo.setCustomFont(name)
@@ -139,8 +145,14 @@ class LibraryViewModel(
 
     fun delete(book: Book) {
         viewModelScope.launch {
-            repo.delete(book)
-            message = "已移除《${book.title}》"
+            try {
+                repo.delete(book)
+                message = "已移除《${book.title}》"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                message = error.message?.takeIf { it.isNotBlank() } ?: "移除书籍失败"
+            }
         }
     }
 
