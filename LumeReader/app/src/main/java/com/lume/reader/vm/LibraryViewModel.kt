@@ -13,6 +13,7 @@ import com.lume.reader.data.ReaderSettings
 import com.lume.reader.data.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -33,30 +34,69 @@ class LibraryViewModel(
     var importedFonts by mutableStateOf(fonts.list())
         private set
 
+    private var fontOperationActive = false
+
     fun importFont(uri: Uri, onResult: (String?) -> Unit) {
+        if (fontOperationActive) return
         viewModelScope.launch {
-            val name = fonts.import(uri)
-            importedFonts = fonts.list()
-            if (name != null) {
-                withContext(Dispatchers.IO) { fonts.typeface(name) }
-                settingsRepo.setCustomFont(name)
+            fontOperationActive = true
+            try {
+                val name = fonts.import(uri)
+                importedFonts = fonts.list()
+                if (name != null) {
+                    withContext(Dispatchers.IO) { fonts.typeface(name) }
+                    settingsRepo.setCustomFont(name)
+                }
+                onResult(name)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                message = error.message?.takeIf { it.isNotBlank() } ?: "字体导入失败"
+                onResult(null)
+            } finally {
+                fontOperationActive = false
             }
-            onResult(name)
         }
     }
 
     fun selectFont(name: String?) {
+        if (fontOperationActive) return
         viewModelScope.launch {
-            if (name != null) withContext(Dispatchers.IO) { fonts.typeface(name) }
-            settingsRepo.setCustomFont(name)
+            fontOperationActive = true
+            try {
+                if (name != null) {
+                    val loaded = withContext(Dispatchers.IO) { fonts.typeface(name) }
+                    if (loaded == null) {
+                        message = "字体文件无法读取，已保留当前字体"
+                        return@launch
+                    }
+                }
+                settingsRepo.setCustomFont(name)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                message = error.message?.takeIf { it.isNotBlank() } ?: "字体设置失败"
+            } finally {
+                fontOperationActive = false
+            }
         }
     }
 
     fun deleteFont(name: String) {
+        if (fontOperationActive) return
         viewModelScope.launch {
-            if (settings.value.customFont == name) settingsRepo.setCustomFont(null)
-            fonts.delete(name)
-            importedFonts = fonts.list()
+            fontOperationActive = true
+            try {
+                if (settings.value.customFont == name) settingsRepo.setCustomFont(null)
+                fonts.delete(name)
+                importedFonts = fonts.list()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                message = error.message?.takeIf { it.isNotBlank() } ?: "字体删除失败"
+            } finally {
+                fontOperationActive = false
+            }
         }
     }
 
