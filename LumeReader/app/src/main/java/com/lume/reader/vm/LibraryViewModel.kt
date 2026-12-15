@@ -50,10 +50,7 @@ class LibraryViewModel(
     fun visibleBooks(all: List<Book>): List<Book> {
         val filtered = when (filter) {
             1 -> all.filter { it.progress > 0.001f }
-            2 -> all.filter { it.type == BookFormat.MD }
-            3 -> all.filter { it.type == BookFormat.TXT }
-            4 -> all.filter { it.type == BookFormat.EPUB }
-            5 -> all.filter { it.type == BookFormat.PDF }
+            2 -> all.filter { it.type == BookFormat.EPUB }
             else -> all
         }
         if (query.isBlank()) return filtered
