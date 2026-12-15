@@ -36,26 +36,39 @@ class FontStore(private val context: Context) {
     suspend fun import(uri: Uri): String? = withContext(Dispatchers.IO) {
         val name = queryName(uri) ?: return@withContext null
         if (!isSupported(name)) return@withContext null
+        val reportedSize = querySize(uri)
+        require(reportedSize == null || reportedSize in 1..MAX_FONT_BYTES) {
+            "字体文件超过 64 MiB 限制或文件大小无效"
+        }
         val target = uniqueFile(name)
-        runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(32 * 1024)
+        val temp = File.createTempFile("font-import-", ".tmp", fontsDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("无法读取所选字体文件")
+            input.buffered(256 * 1024).use { source ->
+                temp.outputStream().buffered(256 * 1024).use { output ->
+                    val buffer = ByteArray(256 * 1024)
                     var total = 0L
                     while (true) {
-                        val count = input.read(buffer)
+                        val count = source.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= MAX_FONT_BYTES) { "字体文件超过 64 MiB 限制" }
+                        require(total in 1..MAX_FONT_BYTES) { "字体文件超过 64 MiB 限制或内容为空" }
                         output.write(buffer, 0, count)
                     }
                 }
-            } ?: return@withContext null
-            // 验证确实能被系统 Typeface 解析
-            Typeface.createFromFile(target)
-        }.onFailure { target.delete() }.getOrNull() ?: return@withContext null
-        synchronized(typefaceCache) { typefaceCache.clear() }
-        target.name
+            }
+            Typeface.createFromFile(temp)
+            check(temp.renameTo(target)) { "字体文件保存失败，请检查存储空间" }
+            synchronized(typefaceCache) { typefaceCache.clear() }
+            target.name
+        } catch (error: Exception) {
+            temp.delete()
+            target.delete()
+            throw error
+        } finally {
+            temp.delete()
+        }
     }
 
     fun delete(name: String) {
@@ -90,6 +103,15 @@ class FontStore(private val context: Context) {
         }
         return target
     }
+
+    private fun querySize(uri: Uri): Long? = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else null
+            } else null
+        }
+    }.getOrNull()
 
     private fun queryName(uri: Uri): String? {
         runCatching {
