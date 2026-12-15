@@ -1,6 +1,5 @@
 package com.lume.reader.format
 
-import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
 import android.util.Xml
 import com.lume.reader.data.TocItem
@@ -9,6 +8,7 @@ import java.io.ByteArrayInputStream
 import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 轻量 EPUB 2/3 解析：container.xml -> OPF(metadata/manifest/spine) -> nav.xhtml 或 toc.ncx。
@@ -22,15 +22,12 @@ class EpubBook private constructor(
     @Volatile private var closed = false
     private val manifest = LinkedHashMap<String, Item>()
     private val spineIds = mutableListOf<String>()
+    // 同一章节的预取与用户翻章共用一个解析锁，避免取消预取后又重复解压/解析同一章。
+    private val chapterLocks = ConcurrentHashMap<Int, Any>()
 
     /** 仅保留当前章与下一章：控制长篇 EPUB 的块对象驻留量，同时照顾最常见的向前续读。 */
     private val chapterCache = object : LinkedHashMap<Int, List<Block>>(3, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<Block>>?): Boolean = size > 3
-    }
-
-    /** 图片真实高宽比 LRU：防止包含数千张插图的 EPUB 让路径表无限增长。 */
-    private val imageRatioCache = object : LinkedHashMap<String, Float>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?): Boolean = size > 256
     }
 
     private val fullPathRe = Regex("""full-path\s*=\s*"([^"]+)"""")
@@ -224,39 +221,20 @@ class EpubBook private constructor(
     /** 直接把章节解析成原生排版块，图片路径保留为 zip 内相对路径。带 LRU 缓存。 */
     fun chapterBlocks(index: Int): List<Block> {
         if (closed) return emptyList()
-        // 只在查表/写入时短暂持锁；解压与 HTML 解析是耗时操作，放到锁外，
-        // 这样后台预取相邻章不会阻塞当前章的读取（预取与翻章常并发发生）。
-        synchronized(chapterCache) { chapterCache[index]?.let { return it } }
-        val chapter = chapters.getOrNull(index) ?: return emptyList()
-        val raw = read(chapter.path)?.let { EpubTextDecoder.decode(it) } ?: return emptyList()
-        val dir = chapter.path.substringBeforeLast('/', "")
-        val parsed = HtmlBlocks.parse(raw, dir)
-        // 不在章节解析/预加载阶段逐张读取图片文件头。
-        // 图片进入可视区域后由 EpubImageCache 解码，并依据位图真实比例修正显示高度。
-        val blocks = parsed
-        if (closed) return emptyList()
-        synchronized(chapterCache) {
-            if (closed) return emptyList()
-            // 并发预取可能已经填好同一章，保留先到者，避免重复对象
-            chapterCache[index]?.let { return it }
-            chapterCache[index] = blocks
+        val lock = chapterLocks.getOrPut(index) { Any() }
+        return synchronized(lock) {
+            if (closed) return@synchronized emptyList()
+            synchronized(chapterCache) { chapterCache[index]?.let { return@synchronized it } }
+            val chapter = chapters.getOrNull(index) ?: return@synchronized emptyList()
+            val raw = read(chapter.path)?.let { EpubTextDecoder.decode(it) } ?: return@synchronized emptyList()
+            // 章节预加载只解析 XHTML 文本结构，不遍历图片 ZIP 条目；图片头信息与位图均延迟到可视区域。
+            val blocks = HtmlBlocks.parse(raw, chapter.path.substringBeforeLast('/', ""))
+            if (closed) return@synchronized emptyList()
+            synchronized(chapterCache) {
+                if (closed) emptyList() else chapterCache[index] ?: blocks.also { chapterCache[index] = it }
+            }
         }
-        return blocks
     }
-
-    /** 只读图片文件头拿尺寸，不解码整张位图；结果按路径缓存。 */
-    private fun imageRatioOf(path: String): Float {
-        synchronized(imageRatioCache) { imageRatioCache[path]?.let { return it } }
-        val head = zipReadPrefix(path, 64 * 1024) ?: return 0f
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        runCatching { BitmapFactory.decodeByteArray(head, 0, head.size, opts) }
-        val r = if (opts.outWidth > 0 && opts.outHeight > 0) {
-            (opts.outHeight.toFloat() / opts.outWidth).coerceIn(0.15f, 2.4f)
-        } else 0f
-        synchronized(imageRatioCache) { imageRatioCache[path] = r }
-        return r
-    }
-
     fun read(path: String): ByteArray? =
         if (closed) null else resolveName(path)?.let { zip.read(it) }
 
@@ -303,7 +281,6 @@ class EpubBook private constructor(
         if (closed) return
         closed = true
         synchronized(chapterCache) { chapterCache.clear() }
-        synchronized(imageRatioCache) { imageRatioCache.clear() }
         runCatching { zip.close() }
         runCatching { pfd?.close() }
     }
