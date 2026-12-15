@@ -5,10 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
@@ -34,7 +30,6 @@ import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -56,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lume.reader.R
@@ -75,18 +69,14 @@ fun SettingsScreen(
     importedFonts: List<String>,
     onBack: () -> Unit,
     onThemeMode: (Int) -> Unit,
-    onThemeColor: (String) -> Unit,
+    onThemePreset: (Int) -> Unit,
     onAppIcon: (Int) -> Unit,
     onSelectFont: (String?) -> Unit,
     onImportFont: (Uri, (String?) -> Unit) -> Unit,
     onDeleteFont: (String) -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    var draft by remember(settings.themeColor) { mutableStateOf(settings.themeColor) }
     var fontHint by remember { mutableStateOf<String?>(null) }
-    val normalized = draft.trim().let { if (it.startsWith("#")) it else "#$it" }
-    val parsed = runCatching { Color(android.graphics.Color.parseColor(normalized)).copy(alpha = 1f) }.getOrNull()
-    val valid = parsed != null && (normalized.length == 7 || normalized.length == 9)
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportFont(uri) { name ->
             fontHint = if (name == null) "无法识别该字体，仅支持 TTF、OTF、TTC" else null
@@ -94,10 +84,8 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.background))
-        ),
-        containerColor = Color.Transparent,
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text("设置", style = MaterialTheme.typography.titleLarge) },
@@ -112,32 +100,40 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SettingsSection("外观", Icons.Rounded.Palette, "主题与桌面显示")
-            SettingsGradientCard {
+            SettingsSolidCard {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.primary)
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text("自定义主题色", style = MaterialTheme.typography.titleMedium)
-                            Text("应用到书库、设置、阅读面板和目录", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Box(Modifier.size(42.dp).clip(CircleShape).background(parsed ?: MaterialTheme.colorScheme.primary)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
-                    }
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { value -> draft = value.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' || it == '#' }.take(9) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("HEX 色值") },
-                        placeholder = { Text("#456B58") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                        isError = draft.isNotBlank() && !valid,
-                        supportingText = { Text(if (valid) "颜色预览已更新" else "输入 #RRGGBB 或 #AARRGGBB") },
+                    Text("配色方案", style = MaterialTheme.typography.titleMedium)
+                    Text("选择固定主题色，或在 Android 12 及以上使用系统动态取色",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val themeOptions = listOf(
+                        "苔绿" to Color(0xFF456B58), "海盐蓝" to Color(0xFF526F7C),
+                        "暖陶" to Color(0xFF98624D), "雾紫" to Color(0xFF77677F),
+                        "橄榄" to Color(0xFF74734F), "石墨蓝" to Color(0xFF536477),
+                        "动态取色" to MaterialTheme.colorScheme.primary,
                     )
-                    Button(onClick = { if (valid) onThemeColor(normalized.uppercase()) },
-                        enabled = valid && normalized.uppercase() != settings.themeColor.uppercase(),
-                        modifier = Modifier.fillMaxWidth()) { Text("应用主题色") }
+                    themeOptions.chunked(4).forEachIndexed { rowIndex, row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEachIndexed { columnIndex, (label, swatch) ->
+                                val index = rowIndex * 4 + columnIndex
+                                val selected = settings.themePreset == index
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                    .clickable { onThemePreset(index) }.padding(vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.size(36.dp).clip(CircleShape).background(swatch)
+                                        .border(if (selected) 2.dp else 1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            CircleShape), contentAlignment = Alignment.Center) {
+                                        if (selected) Icon(Icons.Rounded.Check, null,
+                                            tint = if (index == 6) MaterialTheme.colorScheme.onPrimary else Color.White,
+                                            modifier = Modifier.size(18.dp))
+                                    }
+                                    Text(label, style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Text("显示模式", style = MaterialTheme.typography.titleSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +156,7 @@ fun SettingsScreen(
             }
 
             SettingsSection("字体管理", Icons.Rounded.FontDownload, "导入、启用或删除字体文件")
-            SettingsGradientCard {
+            SettingsSolidCard {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -236,32 +232,12 @@ fun SettingsScreen(
 
 
 @Composable
-private fun SettingsGradientCard(content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    Box(
-        Modifier.fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceContainerLow,
-                        MaterialTheme.colorScheme.surfaceContainer,
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-                    )
-                )
-            )
-            .border(
-                BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                        )
-                    )
-                ),
-                shape,
-            ),
+private fun SettingsSolidCard(content: @Composable () -> Unit) {
+    androidx.compose.material3.Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
     ) { content() }
 }
 
