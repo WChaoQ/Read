@@ -27,12 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -113,7 +111,7 @@ fun SettingsScreen(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.ColorLens, null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text("自定义主题色", style = MaterialTheme.typography.titleMedium)
                             Text("应用到书库、设置、阅读面板和目录", style = MaterialTheme.typography.bodySmall,
@@ -140,7 +138,7 @@ fun SettingsScreen(
                     Text("显示模式", style = MaterialTheme.typography.titleSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val modes = listOf(
-                            Triple("跟随系统", Icons.Rounded.SettingsBrightness, 0),
+                            Triple("跟随系统", Icons.Rounded.Settings, 0),
                             Triple("浅色", Icons.Rounded.LightMode, 1),
                             Triple("深色", Icons.Rounded.DarkMode, 2),
                         )
