@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import com.lume.reader.data.Book
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 val coverPalettes: List<List<Color>> = listOf(
     listOf(Color(0xFF5B52D6), Color(0xFF9C8BF2)),
@@ -64,8 +63,9 @@ fun BookCover(
     corner: Dp = 14.dp,
     titleSize: Int = 13,
 ) {
-    val coverFile = remember(book.coverFile) {
-        book.coverFile?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
+    // 这里只读取路径字符串；文件系统检查与图片解码统一放到 IO 线程，避免书架首帧卡顿。
+    val coverPath = remember(book.coverFile) {
+        book.coverFile?.takeIf { it.isNotBlank() }
     }
     val colors = remember(book.accentIndex) { paletteFor(book) }
     val brush = remember(colors) { Brush.linearGradient(colors) }
@@ -75,10 +75,10 @@ fun BookCover(
             .clip(RoundedCornerShape(corner))
             .background(brush)
     ) {
-        if (coverFile != null) {
+        if (coverPath != null) {
             // 轻量按需解码封面（RGB_565 减半内存）；带小容量缓存，
             // 书架来回滚动时同一张封面不再反复解码，也不会「先空白后出现」闪一下。
-            val path = coverFile.absolutePath
+            val path = coverPath
             // 同一路径的封面只解码一次：缓存命中时 produceState 直接从初值开始，
             // 不再为每个书架卡片各起一个 IO 协程重复检查/解码。
             val bitmap by produceState<Bitmap?>(initialValue = CoverCache.get(path), path) {
