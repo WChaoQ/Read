@@ -142,6 +142,7 @@ private fun LumeRoot(
         SettingsScreen(
             settings = settings,
             importedFonts = libraryVm.importedFonts,
+            onCustomFont = libraryVm::selectFont,
             onBack = { showSettings = false },
             onThemeMode = libraryVm::setThemeMode,
             onThemePreset = libraryVm::setThemePreset,
