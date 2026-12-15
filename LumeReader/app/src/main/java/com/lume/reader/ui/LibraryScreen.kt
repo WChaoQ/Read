@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -149,13 +150,18 @@ fun LibraryScreen(
                 val recentBook = books.asSequence()
                     .filter { it.lastOpenedAt > 0L }
                     .maxByOrNull { it.lastOpenedAt }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "recent-reading") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                stickyHeader(key = "recent-reading") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         Text("最近阅读", style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground)
                         if (recentBook == null) {
                             Surface(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().height(112.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                             ) {
@@ -168,7 +174,7 @@ fun LibraryScreen(
                             }
                         } else {
                             Row(
-                                Modifier.fillMaxWidth()
+                                Modifier.fillMaxWidth().height(112.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .combinedClickable(onClick = { onOpen(recentBook) })

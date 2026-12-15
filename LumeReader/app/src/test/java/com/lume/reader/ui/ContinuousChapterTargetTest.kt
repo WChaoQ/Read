@@ -1,5 +1,7 @@
 package com.lume.reader.ui
 
+import com.lume.reader.ui.reader.shouldPreserveChapterBridge
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -23,5 +25,16 @@ class ContinuousChapterTargetTest {
     fun emptyAndSingleBlockChaptersRemainSafe() {
         assertEquals(0, resolveContinuousTargetBlock(0, 1f))
         assertEquals(0, resolveContinuousTargetBlock(1, 1f))
+    }
+    
+    @Test
+    fun chapterBridgeIsSkippedWhenPreviousChapterDoesNotFillViewport() {
+        assertEquals(false, shouldPreserveChapterBridge(720, 1000))
+    }
+
+    @Test
+    fun chapterBridgeIsKeptWhenPreviousChapterFillsViewport() {
+        assertEquals(true, shouldPreserveChapterBridge(999, 1000))
+        assertEquals(true, shouldPreserveChapterBridge(1000, 1000))
     }
 }
