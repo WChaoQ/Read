@@ -1,5 +1,6 @@
 package com.lume.reader
 
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -46,6 +47,36 @@ class MainActivity : ComponentActivity() {
                     libraryVm = libraryVm,
                     incoming = incoming,
                     onIncomingConsumed = { incoming = emptyList() },
+                )
+            }
+        }
+    }
+
+    private fun setLauncherIcon(index: Int) {
+        val aliases = listOf(
+            ".launcher.GreenAlias",
+            ".launcher.ParchmentAlias",
+            ".launcher.TeaAlias",
+            ".launcher.NightAlias",
+            ".launcher.BlackAlias",
+            ".launcher.MonoLightAlias",
+            ".launcher.MonoDarkAlias",
+            ".launcher.LinearAlias",
+        )
+        val selected = index.coerceIn(0, aliases.lastIndex)
+        val flags = android.content.pm.PackageManager.DONT_KILL_APP
+        // Enable the new launcher entry first so the launcher never temporarily loses the app.
+        packageManager.setComponentEnabledSetting(
+            ComponentName(this, packageName + aliases[selected]),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            flags,
+        )
+        aliases.forEachIndexed { i, alias ->
+            if (i != selected) {
+                packageManager.setComponentEnabledSetting(
+                    ComponentName(this, packageName + alias),
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    flags,
                 )
             }
         }
