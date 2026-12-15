@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,6 +88,8 @@ fun ReaderSettingsSheet(
     onFontFamily: (Int) -> Unit,
     onPaper: (Int) -> Unit,
     onJustify: (Boolean) -> Unit,
+    importedFonts: List<String> = emptyList(),
+    onCustomFont: (String) -> Unit = {},
     showLineHeight: Boolean = true,
     showMargin: Boolean = true,
     showJustify: Boolean = true,
@@ -231,11 +234,31 @@ fun ReaderSettingsSheet(
                             }
                         }
                         Text(
-                            "自定义字体请在应用设置的「字体管理」中导入和选择。",
+                            "在应用设置中导入字体后，可在这里切换使用。",
                             Modifier.padding(top = 8.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (importedFonts.isEmpty()) {
+                            Text("暂无已导入字体", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            ) {
+                                items(importedFonts, key = { it }) { fontName ->
+                                    FilterChip(
+                                        selected = settings.customFont == fontName,
+                                        onClick = { onCustomFont(fontName) },
+                                        label = { Text(fontName, maxLines = 1) },
+                                        leadingIcon = if (settings.customFont == fontName) {
+                                            { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                                        } else null,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
