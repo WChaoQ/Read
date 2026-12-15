@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lume.reader.data.Book
-import com.lume.reader.data.BookFormat
 import com.lume.reader.data.LibraryRepository
 import com.lume.reader.data.ReaderSettings
 import com.lume.reader.data.SettingsRepository
@@ -27,39 +26,12 @@ class LibraryViewModel(
 
     val settings = settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
 
-    var filter by mutableStateOf(0)
-        private set
-    var query by mutableStateOf("")
-        private set
     var importing by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
 
-    fun applyFilter(value: Int) {
-        filter = value
-    }
-
-    fun applyQuery(value: String) {
-        query = value
-    }
-
     fun clearMessage() {
         message = null
-    }
-
-    fun visibleBooks(all: List<Book>): List<Book> {
-        val filtered = when (filter) {
-            1 -> all.filter { it.progress > 0.001f }
-            2 -> all.filter { it.type == BookFormat.EPUB }
-            else -> all
-        }
-        if (query.isBlank()) return filtered
-        val q = query.trim()
-        return filtered.filter {
-            it.title.contains(q, ignoreCase = true) ||
-                it.fileName.contains(q, ignoreCase = true) ||
-                (it.author?.contains(q, ignoreCase = true) == true)
-        }
     }
 
     fun import(uris: List<Uri>, onFirstImported: (String) -> Unit = {}) {
@@ -98,13 +70,10 @@ class LibraryViewModel(
         }
     }
 
-    fun setLibraryView(view: Int) = viewModelScope.launch { settingsRepo.setLibraryView(view) }
 
     fun setThemeMode(mode: Int) = viewModelScope.launch { settingsRepo.setThemeMode(mode) }
 
-    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepo.setDynamicColor(enabled) }
-
-    fun setSeed(index: Int) = viewModelScope.launch { settingsRepo.setSeed(index) }
+    fun setThemeColor(color: String) = viewModelScope.launch { settingsRepo.setThemeColor(color) }
 
     fun setAppIcon(index: Int) = viewModelScope.launch { settingsRepo.setAppIcon(index) }
 }
