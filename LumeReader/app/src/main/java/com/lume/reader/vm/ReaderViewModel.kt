@@ -31,6 +31,10 @@ import kotlin.math.abs
  * 而整段跳过写盘，下次打开便回到更早的位置。这里改为结构化逐项比较，
  * 章内页号与锚点任一变化都要落盘，只有完全相同才跳过。
  */
+/** Maps a global stream block to the chapter whose range contains it. */
+internal fun resolveChapterIndexForBlock(chapterStarts: List<Int>, blockIndex: Int): Int =
+    chapterStarts.indexOfLast { it <= blockIndex }.coerceAtLeast(0)
+
 private data class ProgressKey(
     val progress: Float,
     val chapterIndex: Int,
@@ -333,7 +337,7 @@ class ReaderViewModel(
     /** page 在连续模式中是全书拼接列表里的全局 block 索引。 */
     fun onPagePosition(page: Int, total: Int) {
         if (page !in combinedBlocks.indices || chapterStarts.isEmpty()) return
-        val chapter = chapterStarts.indexOfLast { it <= page }.coerceAtLeast(0)
+        val chapter = resolveChapterIndexForBlock(chapterStarts, page)
         val start = chapterStarts[chapter]
         val end = chapterEnds[chapter]
         val localCount = (end - start).coerceAtLeast(1)
@@ -359,7 +363,7 @@ class ReaderViewModel(
      */
     fun onScrollSample(block: Int, offset: Int, fraction: Float) {
         if (block in combinedBlocks.indices && chapterStarts.isNotEmpty()) {
-            val chapter = chapterStarts.indexOfLast { it <= block }.coerceAtLeast(0)
+            val chapter = resolveChapterIndexForBlock(chapterStarts, block)
             // Persist the anchor relative to its chapter, preserving compatibility with
             // existing reading-position records created before the full-book stream.
             lastAnchorBlock = block - chapterStarts[chapter]
