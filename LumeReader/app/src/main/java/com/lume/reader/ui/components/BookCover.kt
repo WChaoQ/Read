@@ -109,7 +109,6 @@ fun BookCover(
                             )
                         )
                 )
-                CoverFormatTag(book, titleSize)
             } else {
                 PlaceholderCover(book, titleSize)
             }
@@ -159,21 +158,6 @@ private fun BoxScope.PlaceholderCover(book: Book, titleSize: Int) {
             )
     )
 
-    // 格式水印：超大的格式缩写压在右下角，只露出一部分，营造设计感
-    Text(
-        text = book.type.name,
-        color = Color.White.copy(alpha = 0.09f),
-        fontSize = (titleSize * 3f).sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-1f * scale).sp,
-        maxLines = 1,
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = 2.dp, bottom = (18f * scale).dp),
-    )
-
-    CoverFormatTag(book, titleSize)
-
     Column(
         Modifier
             .fillMaxSize()
@@ -212,31 +196,6 @@ private fun BoxScope.PlaceholderCover(book: Book, titleSize: Int) {
                 modifier = Modifier.padding(horizontal = (6f * scale).dp),
             )
         }
-    }
-}
-
-/** 左上角格式胶囊：半透明底 + 短格式名，随封面尺寸等比缩放，退到圆角弧线内侧。 */
-@Composable
-private fun BoxScope.CoverFormatTag(book: Book, titleSize: Int) {
-    val scale = (titleSize / 13f).coerceIn(0.62f, 1.35f)
-    Box(
-        Modifier
-            .align(Alignment.TopStart)
-            .padding(
-                start = (12f * scale).dp,
-                top = (11f * scale).dp,
-            )
-            .clip(RoundedCornerShape((6f * scale).dp))
-            .background(Color.White.copy(alpha = 0.20f))
-            .padding(horizontal = (7f * scale).dp, vertical = (3f * scale).dp),
-    ) {
-        Text(
-            text = book.type.name,
-            color = Color.White,
-            fontSize = (9f * scale).coerceAtLeast(6f).sp,
-            letterSpacing = (1f * scale).sp,
-            fontWeight = FontWeight.Bold,
-        )
     }
 }
 
