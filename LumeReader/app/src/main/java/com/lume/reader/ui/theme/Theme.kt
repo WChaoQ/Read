@@ -123,7 +123,7 @@ val LumeTypography = Typography(
         letterSpacing = (-0.35).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.SemiBold,
         fontSize = 23.sp,
         lineHeight = 29.sp,
