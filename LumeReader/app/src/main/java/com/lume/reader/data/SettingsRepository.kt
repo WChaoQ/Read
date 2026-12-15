@@ -28,8 +28,6 @@ data class ReaderSettings(
     val margin: Int = 22,
     /** 段落两端对齐 */
     val justify: Boolean = true,
-    /** EPUB 始终使用上下连续滚动。 */
-    val readMode: Int = 1,
     /** 应用主题：0 跟随系统，1 浅色，2 深色 */
     val themeMode: Int = 0,
     /** 用户自定义主题色，HEX 格式。 */
@@ -63,7 +61,6 @@ class SettingsRepository(private val context: Context) {
             paper = p[Keys.PAPER] ?: 0,
             margin = p[Keys.MARGIN] ?: 22,
             justify = p[Keys.JUSTIFY] ?: true,
-            readMode = 1,
             themeMode = p[Keys.THEME_MODE] ?: 0,
             themeColor = p[Keys.THEME_COLOR] ?: "#456B58",
             appIcon = p[Keys.APP_ICON] ?: 0,
