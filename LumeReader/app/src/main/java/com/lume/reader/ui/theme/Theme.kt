@@ -20,6 +20,7 @@ val SeedColors = listOf(
     "暖陶" to Color(0xFF98624D),
     "雾紫" to Color(0xFF77677F),
     "橄榄" to Color(0xFF74734F),
+    "石墨蓝" to Color(0xFF536477),
 )
 
 fun mix(a: Color, b: Color, t: Float): Color = Color(
@@ -100,7 +101,7 @@ val LumeShapes = Shapes(
 
 val LumeTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Bold,
         fontSize = 34.sp,
         lineHeight = 40.sp,
