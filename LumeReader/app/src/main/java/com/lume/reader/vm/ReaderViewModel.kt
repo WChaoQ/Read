@@ -266,19 +266,21 @@ class ReaderViewModel(
             } finally {
                 if (openingChapter == index) openingChapter = -1
             }
-            // 只预取下一章，并在用户停顿后才开始：减少翻回章节时的无用解压与 CPU 唤醒。
-            // EpubBook 自身仅保留 4 章 LRU，预取也不扩大缓存数量。
+            // 在后台提前解析前后相邻章：连续向前/向后滚动时尽量命中缓存。
+            // 任务只保留最近邻章节，EpubBook 使用有界 LRU 控制长期内存。
             prefetchJob = viewModelScope.launch(Dispatchers.IO) {
                 val bookRef = epub ?: return@launch
-                delay(350)
-                val next = target + 1
-                if (bookRef !== epub || next !in bookRef.chapters.indices) return@launch
-                try {
-                    bookRef.chapterBlocks(next)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // 预取失败不影响当前阅读；用户真正打开该章时会显示具体错误。
+                val neighbors = listOf(target + 1, target - 1)
+                for (neighbor in neighbors) {
+                    if (bookRef !== epub) break
+                    if (neighbor !in bookRef.chapters.indices) continue
+                    try {
+                        bookRef.chapterBlocks(neighbor)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // 预取失败不影响当前阅读；真正打开时再走正常错误处理。
+                    }
                 }
             }
         }
@@ -297,7 +299,8 @@ class ReaderViewModel(
         pendingRestoreRatio = if (delta < 0) 1f else 0f
         pendingRestoreAnchorBlock = -1
         pendingRestoreAnchorOffset = 0
-        pendingRestoreScrollFraction = 0f
+        // 连续滚动模式下上一章末尾应定位到最后一个块的底部附近，而不是列表首项。
+        pendingRestoreScrollFraction = if (delta < 0) 0.94f else 0f
         // 空章节按翻动方向顺延：向前翻跳过空章落到下一章，向后翻跳过空章落到上一章
         openChapter(target, restore = true, scanDirection = delta)
     }
