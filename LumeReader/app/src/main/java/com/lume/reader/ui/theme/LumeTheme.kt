@@ -28,7 +28,7 @@ fun LumeTheme(
     val context = LocalContext.current
     val useDynamic = themePreset == SeedColors.size && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val seed = SeedColors[themePreset.coerceIn(0, SeedColors.lastIndex)].second
-    val scheme = remember(dark, seed, useDynamic, context) {
+    val scheme = remember(dark, themePreset, seed, useDynamic, context) {
         if (useDynamic) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else schemeFor(seed, dark)
