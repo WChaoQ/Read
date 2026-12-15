@@ -73,7 +73,6 @@ fun SettingsScreen(
     onThemeMode: (Int) -> Unit,
     onThemePreset: (Int) -> Unit,
     onAppIcon: (Int) -> Unit,
-    onSelectFont: (String?) -> Unit,
     onImportFont: (Uri, (String?) -> Unit) -> Unit,
     onDeleteFont: (String) -> Unit,
 ) {
@@ -160,35 +159,26 @@ fun SettingsScreen(
             SettingsSection("字体管理", Icons.Rounded.FontDownload, "导入、启用或删除字体文件")
             SettingsSolidCard {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("阅读字体", style = MaterialTheme.typography.titleMedium)
-                            Text(settings.customFont?.substringBeforeLast('.') ?: listOf("衬线", "无衬线", "等宽").getOrElse(settings.fontFamily) { "衬线" },
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        FilterChip(selected = settings.customFont == null, onClick = { onSelectFont(null) }, label = { Text("默认") })
-                    }
                     if (importedFonts.isEmpty()) {
                         Text("尚未导入字体", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         importedFonts.forEach { name ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                    .background(if (settings.customFont == name) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                                    .clickable { onSelectFont(name) }.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.FontDownload, null,
-                                    tint = if (settings.customFont == name) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Rounded.FontDownload, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(name, Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    color = if (settings.customFont == name) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
-                                if (settings.customFont == name) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
-                                IconButton(onClick = { onDeleteFont(name) }) { Icon(Icons.Rounded.Close, "删除字体") }
+                                    color = MaterialTheme.colorScheme.onSurface)
+                                IconButton(onClick = { onDeleteFont(name) }, modifier = Modifier.size(40.dp)) {
+                                    Icon(Icons.Rounded.Close, "删除字体")
+                                }
                             }
                         }
                     }
-                    OutlinedButton(onClick = { fontPicker.launch(FONT_MIMES) }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { fontPicker.launch(FONT_MIMES) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                         Icon(Icons.Rounded.FontDownload, null)
                         Text("导入字体（TTF / OTF / TTC）", Modifier.padding(start = 8.dp))
                     }
