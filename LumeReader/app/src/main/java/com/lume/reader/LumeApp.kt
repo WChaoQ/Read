@@ -35,7 +35,7 @@ class LumeViewModelFactory(private val container: AppContainer, private val book
                 LibraryViewModel(container.library, container.settings, container.fonts) as T
 
             modelClass.isAssignableFrom(ReaderViewModel::class.java) ->
-                ReaderViewModel(container.library, container.settings, container.fonts, bookId ?: error("缺少书籍 ID")) as T
+                ReaderViewModel(container.library, container.settings, bookId ?: error("缺少书籍 ID")) as T
 
             else -> error("Unknown ViewModel: ${modelClass.name}")
         }
