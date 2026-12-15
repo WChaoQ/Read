@@ -964,7 +964,7 @@ private fun decodeInlineSvg(source: String, maxWidth: Int): Bitmap? = runCatchin
     val scale = (maxWidth.coerceAtLeast(1) / sourceWidth).coerceAtMost(1f)
     val width = (sourceWidth * scale).toInt().coerceIn(1, 4096)
     val height = (sourceHeight * scale).toInt().coerceIn(1, 4096)
-    require(width.toLong() * height <= 6_000_000L)
+    require(width.toLong() * height <= 2_500_000L)
     Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
         try {
             svg.setDocumentWidth(width.toFloat())
