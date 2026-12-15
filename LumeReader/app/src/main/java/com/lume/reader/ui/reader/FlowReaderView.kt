@@ -74,6 +74,7 @@ import com.lume.reader.format.BlockKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
@@ -506,7 +507,9 @@ private fun ContinuousReader(
         }
     }
 
-    // Preload a small window of nearby images in both directions without composing whole chapters.
+    // 图片密集章节：优先预热前方 3 张、后方 1 张图片。collectLatest 会丢弃
+    // 已经滚过的旧预取队列，避免快速滑动时后台仍解码一串用户暂时看不到的图片。
+    // 这里只预热位图缓存，不提前组合整章 LazyColumn 项。
     LaunchedEffect(listState, blocks, carryCount, pageWidthPx, marginPx, imageLoader) {
         snapshotFlow {
             val visible = listState.layoutInfo.visibleItemsInfo
@@ -514,27 +517,30 @@ private fun ContinuousReader(
             else {
                 val first = visible.minOf { it.index }
                 val lastVisible = visible.maxOf { it.index }
-                (first - visible.size.coerceAtLeast(2)..lastVisible + visible.size.coerceAtLeast(2))
-                    .filter { it in 0 until itemCount }
+                ((first - 2).coerceAtLeast(0)..(lastVisible + 6).coerceAtMost(itemCount - 1)).toList()
             }
-        }.distinctUntilChanged().collect { candidates ->
+        }.distinctUntilChanged().collectLatest { candidates ->
             val visible = listState.layoutInfo.visibleItemsInfo
-            if (visible.isEmpty()) return@collect
+            if (visible.isEmpty()) return@collectLatest
             val first = visible.minOf { it.index }
             val lastVisible = visible.maxOf { it.index }
-            val before = candidates.filter { it < first }.asReversed()
-            val after = candidates.filter { it > lastVisible }
-            val nearby = (before + after).mapNotNull { index ->
+            val nearby = candidates.mapNotNull { index ->
+                if (index in first..lastVisible) return@mapNotNull null
                 val entry = entryAt(index) ?: return@mapNotNull null
                 val block = entry.blocks.getOrNull(entry.slice.blockIndex) ?: return@mapNotNull null
                 if (block.kind != BlockKind.IMAGE || block.rawContent != null) return@mapNotNull null
                 block.imagePath?.takeIf { it.isNotBlank() }?.let { it to index }
             }
-            val selected = (nearby.filter { it.second < first }.take(2) +
-                nearby.filter { it.second > lastVisible }.take(2)).distinctBy { it.first }
+            val selected = (
+                nearby.filter { it.second < first }.asReversed().take(1) +
+                    nearby.filter { it.second > lastVisible }.take(3)
+                ).distinctBy { it.first }
             val targetWidth = pageWidthPx.coerceAtLeast(64)
             withContext(Dispatchers.IO) {
-                selected.forEach { (path, _) -> imageLoader(path, targetWidth) }
+                selected.forEach { (path, _) ->
+                    if (!coroutineContext.isActive) return@withContext
+                    imageLoader(path, targetWidth)
+                }
             }
         }
     }
@@ -573,10 +579,12 @@ private fun ContinuousReader(
                         block = block,
                         slice = entry.slice,
                         style = style,
-                        // 真实视口高度限制图片与表格，避免 Int.MAX_VALUE 转成异常大的 Dp。
+                        // 连续滚动模式使用与解码后相同的 2 屏高度上限，避免占位图
+                        // 初始被压成 0.92 屏、解码后突然扩张造成整列重新测量。
                         pageHeightPx = pageHeightPx.coerceAtLeast(1),
                         pageWidthPx = pageWidthPx,
                         imageLoader = imageLoader,
+                        continuousMode = true,
                     )
                     if (index == itemCount - 1) Spacer(Modifier.height(28.dp))
                 }
@@ -664,6 +672,7 @@ private fun BlockView(
     pageHeightPx: Int,
     pageWidthPx: Int,
     imageLoader: (String, Int) -> Bitmap?,
+    continuousMode: Boolean = false,
 ) {
     val continuation = slice.start > 0
     val density = LocalDensity.current
@@ -680,7 +689,12 @@ private fun BlockView(
                     if (rawSvg != null) decodeInlineSvg(rawSvg, targetWidth) else imageLoader(path, targetWidth)
                 }
             }
-            val fallbackHeight = Paginator.imageHeight(pageWidthPx.toFloat(), pageHeightPx, block.imageRatio)
+            val fallbackHeight = if (continuousMode) {
+                (targetWidth.coerceAtLeast(1) * block.imageRatio.coerceIn(0.15f, 2.4f))
+                    .coerceAtMost(pageHeightPx.coerceAtLeast(1) * 2f)
+            } else {
+                Paginator.imageHeight(targetWidth.coerceAtLeast(1).toFloat(), pageHeightPx, block.imageRatio)
+            }
             val heightPx: Int = bitmap?.let { bmp ->
                 (targetWidth.coerceAtLeast(1) * (bmp.height.toFloat() / bmp.width.coerceAtLeast(1)))
                     .roundToInt().coerceIn(1, pageHeightPx.coerceAtLeast(1) * 2)
@@ -950,7 +964,10 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
     private var bytes = 0L
     // 避免图片密集章节在切章时同时解码大量大图；两个并发足以维持滚动预取。
     private val decodePermits = java.util.concurrent.Semaphore(2)
-    private val maxBytes = 8L * 1024 * 1024
+    // 以应用可用堆的 1/16 作为预算，并设置 8–24 MiB 上下限：
+    // 图片章节可保留更多相邻页位图，低内存设备仍不会无限扩张。
+    private val maxBytes = (Runtime.getRuntime().maxMemory() / 16L)
+        .coerceIn(8L * 1024 * 1024, 24L * 1024 * 1024)
     private companion object {
         const val MAX_SOURCE_BYTES = 24 * 1024 * 1024
         const val MAX_BITMAP_PIXELS = 4_000_000L
