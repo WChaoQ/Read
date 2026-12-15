@@ -246,8 +246,17 @@ fun NativeReaderView(
         val carryCount = bridge?.slices?.size ?: 0
         val firstBlock = (listState.firstVisibleItemIndex - carryCount)
             .coerceIn(0, blocks.lastIndex)
-        val carry = (firstBlock..blocks.lastIndex).map { Slice(it, 0, 0) }
-        if (carry.isEmpty()) return null
+        // 只保留当前视口真实可见的旧章块。旧实现一直保留到章末，
+        // 图片密集章节会在切章时把大量图片项重新组合，造成明显掉帧。
+        val visible = listState.layoutInfo.visibleItemsInfo
+            .map { it.index - carryCount }
+            .filter { it in 0 until blocks.size }
+            .distinct()
+            .sorted()
+        if (visible.isEmpty()) return null
+        val first = visible.first()
+        val lastVisible = visible.last()
+        val carry = (first..lastVisible).map { Slice(it, 0, 0) }
         return ChapterBridge(carry, blocks, listState.firstVisibleItemScrollOffset.coerceAtLeast(0))
     }
     handler.onBackward = {
@@ -633,12 +642,18 @@ private fun BlockView(
             val path = block.imagePath.orEmpty()
             val rawSvg = block.rawContent
             val targetWidth = (pageWidthPx - with(density) { (style.insetLeft(block) + style.insetRight(block)).toPx() }).toInt()
+            // 图片只在 LazyColumn/Pager 真正组合到可视邻近区域时解码。
+            // 使用解码后位图的真实比例修正高度，避免解析整章时预先扫描所有图片。
             val bitmap by produceState<Bitmap?>(initialValue = null, path, rawSvg, targetWidth) {
                 value = withContext(Dispatchers.IO) {
                     if (rawSvg != null) decodeInlineSvg(rawSvg, targetWidth) else imageLoader(path, targetWidth)
                 }
             }
-            val heightPx = Paginator.imageHeight(pageWidthPx.toFloat(), pageHeightPx, block.imageRatio)
+            val fallbackHeight = Paginator.imageHeight(pageWidthPx.toFloat(), pageHeightPx, block.imageRatio)
+            val heightPx = bitmap?.let { bmp ->
+                (targetWidth.coerceAtLeast(1) * (bmp.height.toFloat() / bmp.width.coerceAtLeast(1)))
+                    .roundToInt().coerceIn(1, (pageHeightPx.coerceAtLeast(1) * 2))
+            } ?: fallbackHeight
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -902,10 +917,12 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
     private val cache = LinkedHashMap<Key, Bitmap>(8, 0.75f, true)
     @Volatile private var closed = false
     private var bytes = 0L
-    private val maxBytes = 12L * 1024 * 1024
+    // 避免图片密集章节在切章时同时解码大量大图；两个并发足以维持滚动预取。
+    private val decodePermits = java.util.concurrent.Semaphore(2)
+    private val maxBytes = 8L * 1024 * 1024
     private companion object {
-        const val MAX_SOURCE_BYTES = 32 * 1024 * 1024
-        const val MAX_BITMAP_PIXELS = 6_000_000L
+        const val MAX_SOURCE_BYTES = 24 * 1024 * 1024
+        const val MAX_BITMAP_PIXELS = 4_000_000L
     }
 
     fun get(path: String, maxWidth: Int): Bitmap? {
@@ -915,8 +932,15 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
         val safeWidth = maxWidth.coerceAtLeast(64)
         val key = Key(path, (safeWidth + 63) / 64)
         synchronized(cache) { cache[key]?.let { return it } }
-        // 读取源 zip 也可能因个别条目损坏抛异常，必须兜底，否则会击穿渲染协程。
-        val raw = runCatching {
+        // 限制同时读取/解码的图片数量，并在拿到许可后再次查缓存，合并并发重复请求。
+        try { decodePermits.acquire() } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return null
+        }
+        try {
+            synchronized(cache) { cache[key]?.let { return it } }
+            // 读取源 zip 也可能因个别条目损坏抛异常，必须兜底，否则会击穿渲染协程。
+            val raw = runCatching {
             if (path.startsWith("https://", ignoreCase = true) || path.startsWith("http://", ignoreCase = true)) {
                 val connection = URL(path).openConnection().apply {
                     connectTimeout = 6_000
@@ -959,7 +983,10 @@ class EpubImageCache(private val read: (String) -> ByteArray?) {
                 cache.remove(eldest.key)
             }
         }
-        return bitmap
+            return bitmap
+        } finally {
+            decodePermits.release()
+        }
     }
 
     /** Called when the reader leaves composition; in-flight decodes cannot repopulate this cache. */
