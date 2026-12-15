@@ -151,7 +151,10 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
 
     // 离开阅读界面时立即落盘进度，避免依赖防抖延迟
     DisposableEffect(vm) {
-        onDispose { vm.persistNow() }
+        onDispose {
+            vm.persistNow()
+            vm.releaseSession()
+        }
     }
 
     // 同一进程内再次进入本书时恢复上次位置（ViewModel 被复用、定位请求已被消费的情况）
