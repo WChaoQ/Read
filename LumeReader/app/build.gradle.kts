@@ -17,8 +17,8 @@ android {
         applicationId = "com.lume.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 47
-        versionName = "1.20.4"
+        versionCode = 48
+        versionName = "1.20.5"
         vectorDrawables { useSupportLibrary = true }
     }
 
