@@ -142,7 +142,6 @@ private fun LumeRoot(
         SettingsScreen(
             settings = settings,
             importedFonts = libraryVm.importedFonts,
-            onCustomFont = libraryVm::selectFont,
             onBack = { showSettings = false },
             onThemeMode = libraryVm::setThemeMode,
             onThemePreset = libraryVm::setThemePreset,
@@ -175,6 +174,7 @@ private fun LumeRoot(
         ReaderScreen(
             vm = readerVm,
             importedFonts = libraryVm.importedFonts,
+            onCustomFont = libraryVm::selectFont,
             onBack = {
                 readerVm.persistNow()
                 readerVm.releaseSession()
