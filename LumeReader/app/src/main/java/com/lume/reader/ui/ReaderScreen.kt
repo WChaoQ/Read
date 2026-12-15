@@ -70,7 +70,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.lume.reader.LumeApp
-import com.lume.reader.data.BookFormat
 import com.lume.reader.format.Paper
 import com.lume.reader.ui.components.JumpPanel
 import com.lume.reader.ui.components.TopProgressRow
@@ -78,9 +77,6 @@ import com.lume.reader.ui.reader.ChapterBridge
 import com.lume.reader.ui.reader.EpubImageCache
 import com.lume.reader.ui.reader.NativeReaderView
 import com.lume.reader.ui.reader.Page
-import com.lume.reader.ui.reader.PdfReaderView
-import com.lume.reader.ui.reader.MarkdownReaderView
-import com.lume.reader.ui.reader.MarkdownLayoutDefaults
 import com.lume.reader.ui.reader.EpubReaderView
 import com.lume.reader.ui.reader.ReaderStyle
 import com.lume.reader.format.Block
@@ -88,35 +84,18 @@ import com.lume.reader.ui.reader.findPageByAnchor
 import com.lume.reader.ui.reader.relocateOnRelayout
 import com.lume.reader.ui.reader.rememberPages
 import com.lume.reader.ui.sheets.ReaderSettingsSheet
-import com.lume.reader.ui.sheets.PdfSettingsSheet
-import com.lume.reader.ui.sheets.MarkdownSettingsSheet
 import com.lume.reader.ui.sheets.TocSheet
-import com.lume.reader.vm.ReaderKind
 import com.lume.reader.vm.ReaderViewModel
 import com.lume.reader.vm.SeekTarget
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 @Composable
 fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     val state = vm.state
     val settings = vm.settings
-    val markdownSettings = vm.markdownSettings
-    val isMarkdown = state.book?.type == BookFormat.MD
-    val effectiveSettings = remember(settings, markdownSettings, isMarkdown) {
-        if (isMarkdown) settings.copy(
-            fontSize = markdownSettings.fontSize,
-            fontFamily = markdownSettings.fontFamily,
-            customFont = markdownSettings.customFont,
-            paper = markdownSettings.paper,
-            lineHeight = MarkdownLayoutDefaults.lineHeightMultiplier,
-            justify = true,
-            margin = MarkdownLayoutDefaults.horizontalMarginDp,
-            readMode = 1,
-        ) else settings
-    }
+    val effectiveSettings = settings
     val systemDark = isSystemInDarkTheme()
-    val paperSettings = if (state.kind == ReaderKind.PDF) com.lume.reader.data.ReaderSettings() else effectiveSettings
+    val paperSettings = effectiveSettings
     val paper = remember(paperSettings.paper, systemDark, state.kind) { Paper.of(paperSettings, systemDark) }
     val paperColor = remember(paper.bg) { Color(AndroidColor.parseColor(paper.bg)) }
     val inkColor = remember(paper.fg) { Color(AndroidColor.parseColor(paper.fg)) }
@@ -146,7 +125,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     val onFlipStart: () -> Unit = remember(vm) { { vm.openAdjacentChapter(-1) } }
     val onFlipEnd: () -> Unit = remember(vm) { { vm.openAdjacentChapter(1) } }
     val imageLoader: (String, Int) -> Bitmap? = remember(imageCache) { { path, width -> imageCache.get(path, width) } }
-    val onPdfProgress: (Int) -> Unit = remember(vm) { { page -> vm.onPdfProgress(page) } }
 
     // 冻结状态栏高度：呼出/隐藏工具栏时系统栏显隐不再改变排版区域，
     // 避免整页内容下沉、反复重新分页导致翻页/滚动失灵。
@@ -253,81 +231,26 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             state.loading -> LoadingView(accentColor, mutedColor)
             state.error != null -> ErrorView(state.error!!, inkColor, mutedColor, onBack)
 
-            state.kind == ReaderKind.PDF -> {
-                val pdf = vm.pdf
-                if (pdf != null) {
-                    // PDF 为固定页排版，全屏铺满：不再预留状态栏内边距，避免页外空白
-                    PdfReaderView(
-                        pdf = pdf,
-                        colors = paper,
-                        initialPage = state.pageIndex,
-                        initialScrollFraction = state.restoreScrollFraction,
-                        commands = vm.commands,
-                        onPageChanged = onPdfProgress,
-                        onScrollSample = onScrollSample,
-                        onTap = onToggleChrome,
-                        horizontal = vm.pdfSettings.scrollDirection == 0,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-
             else -> {
-                if (isMarkdown) {
-                    MarkdownReaderView(
-                        blocks = vm.doc.blocks,
-                        style = style,
-                        seek = vm.seekRequest,
-                        anchor = vm.anchorRequest,
-                        onSeekConsumed = onSeekConsumed,
-                        onAnchorConsumed = onAnchorConsumed,
-                        onPosition = onPosition,
-                        onScrollSample = onScrollSample,
-                        onTapCenter = onToggleChrome,
-                        imageLoader = imageLoader,
-                        topInset = stableTop,
-                    )
-                } else if (state.kind == ReaderKind.EPUB) {
-                    EpubReaderView(
-                        blocks = vm.doc.blocks,
-                        style = style,
-                        vertical = settings.readMode == 1,
-                        seek = vm.seekRequest,
-                        anchor = vm.anchorRequest,
-                        onSeekConsumed = onSeekConsumed,
-                        onAnchorConsumed = onAnchorConsumed,
-                        onPosition = onPosition,
-                        onScrollSample = onScrollSample,
-                        onTapCenter = onToggleChrome,
-                        hasPrev = state.chapterIndex > 0,
-                        hasNext = state.chapterIndex < state.chapterCount - 1,
-                        onFlipPastStart = onFlipStart,
-                        onFlipPastEnd = onFlipEnd,
-                        imageLoader = imageLoader,
-                        marginPxDp = settings.margin,
-                        topInset = stableTop,
-                    )
-                } else {
-                    TextReader(
-                        blocks = vm.doc.blocks,
-                        style = style,
-                        vertical = settings.readMode == 1,
-                        seek = vm.seekRequest,
-                        anchor = vm.anchorRequest,
-                        onSeekConsumed = onSeekConsumed,
-                        onAnchorConsumed = onAnchorConsumed,
-                        onPosition = onPosition,
-                        onScrollSample = onScrollSample,
-                        onTapCenter = onToggleChrome,
-                        hasPrev = false,
-                        hasNext = false,
-                        onFlipPastStart = {},
-                        onFlipPastEnd = {},
-                        imageLoader = imageLoader,
-                        marginPxDp = settings.margin,
-                        topInset = stableTop,
-                    )
-                }
+                EpubReaderView(
+                    blocks = vm.doc.blocks,
+                    style = style,
+                    vertical = settings.readMode == 1,
+                    seek = vm.seekRequest,
+                    anchor = vm.anchorRequest,
+                    onSeekConsumed = onSeekConsumed,
+                    onAnchorConsumed = onAnchorConsumed,
+                    onPosition = onPosition,
+                    onScrollSample = onScrollSample,
+                    onTapCenter = onToggleChrome,
+                    hasPrev = state.chapterIndex > 0,
+                    hasNext = state.chapterIndex < state.chapterCount - 1,
+                    onFlipPastStart = onFlipStart,
+                    onFlipPastEnd = onFlipEnd,
+                    imageLoader = imageLoader,
+                    marginPxDp = settings.margin,
+                    topInset = stableTop,
+                )
             }
         }
 
@@ -363,7 +286,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
             ) {
                 ReaderTopBar(
                     title = book?.title.orEmpty(),
-                    subtitle = if (state.kind == ReaderKind.EPUB) chapterTitle else book?.type?.label,
+                    subtitle = chapterTitle,
                     ink = inkColor,
                     muted = mutedColor,
                     accent = accentColor,
@@ -422,7 +345,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
                     muted = mutedColor,
                     accent = accentColor,
                     expanded = jumpOpen,
-                    continuous = if (state.kind == ReaderKind.PDF) vm.pdfSettings.scrollDirection == 1 else isMarkdown || settings.readMode == 1,
+                    continuous = settings.readMode == 1,
                     onClick = { chrome = true; jumpOpen = true },
                 )
             }
@@ -473,41 +396,22 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit) {
     }
 
     if (showSettings) {
-        when {
-            state.kind == ReaderKind.PDF -> PdfSettingsSheet(
-                settings = vm.pdfSettings,
-                onDirection = { v -> vm.updatePdfSetting { it.setPdfScrollDirection(v) } },
-                onDismiss = { showSettings = false },
-            )
-            isMarkdown -> MarkdownSettingsSheet(
-                settings = effectiveSettings,
-                importedFonts = vm.importedFonts,
-                onDismiss = { showSettings = false },
-                onFontSize = { v -> vm.updateMarkdownSetting { it.setMarkdownFontSize(v) } },
-                onFontFamily = { v -> vm.updateMarkdownSetting { it.setMarkdownBuiltinFont(v) } },
-                onPaper = { v -> vm.updateMarkdownSetting { it.setMarkdownPaper(v) } },
-                onKeepAwake = { v -> vm.updateSetting { it.setKeepAwake(v) } },
-                onSelectFont = { name -> vm.selectMarkdownFont(name) },
-                onImportFont = { uri, cb -> vm.importFont(uri, cb) },
-                onDeleteFont = { name -> vm.deleteFont(name) },
-            )
-            else -> ReaderSettingsSheet(
-                settings = settings,
-                importedFonts = vm.importedFonts,
-                onDismiss = { showSettings = false },
-                onFontSize = { v -> vm.updateSetting { it.setFontSize(v) } },
-                onLineHeight = { v -> vm.updateSetting { it.setLineHeight(v) } },
-                onMargin = { v -> vm.updateSetting { it.setMargin(v) } },
-                onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
-                onReadMode = { v -> vm.updateSetting { it.setReadMode(v) } },
-                onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
-                onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
-                onKeepAwake = { v -> vm.updateSetting { it.setKeepAwake(v) } },
-                onSelectFont = { name -> vm.selectFont(name) },
-                onImportFont = { uri, cb -> vm.importFont(uri, cb) },
-                onDeleteFont = { name -> vm.deleteFont(name) },
-            )
-        }
+        ReaderSettingsSheet(
+            settings = settings,
+            importedFonts = vm.importedFonts,
+            onDismiss = { showSettings = false },
+            onFontSize = { v -> vm.updateSetting { it.setFontSize(v) } },
+            onLineHeight = { v -> vm.updateSetting { it.setLineHeight(v) } },
+            onMargin = { v -> vm.updateSetting { it.setMargin(v) } },
+            onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
+            onReadMode = { v -> vm.updateSetting { it.setReadMode(v) } },
+            onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
+            onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
+            onKeepAwake = { v -> vm.updateSetting { it.setKeepAwake(v) } },
+            onSelectFont = { name -> vm.selectFont(name) },
+            onImportFont = { uri, cb -> vm.importFont(uri, cb) },
+            onDeleteFont = { name -> vm.deleteFont(name) },
+        )
     }
 }
 
