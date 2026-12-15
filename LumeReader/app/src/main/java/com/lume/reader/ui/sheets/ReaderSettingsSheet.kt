@@ -328,17 +328,6 @@ fun ReaderSettingsSheet(
                     }
                 }
 
-                // ---------------------------------------------------------- 其他
-                SectionLabel(Icons.Rounded.FlashOn, "其他")
-                SettingsCard {
-                    SwitchItem(
-                        icon = Icons.Rounded.FlashOn,
-                        title = "屏幕常亮",
-                        subtitle = "阅读时阻止系统自动熄屏",
-                        checked = settings.keepAwake,
-                        onCheckedChange = onKeepAwake,
-                    )
-                }
             }
         }
     }
