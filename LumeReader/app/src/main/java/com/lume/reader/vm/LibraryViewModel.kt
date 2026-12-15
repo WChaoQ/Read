@@ -159,7 +159,7 @@ class LibraryViewModel(
 
     fun setThemeMode(mode: Int) = viewModelScope.launch { settingsRepo.setThemeMode(mode) }
 
-    fun setThemeColor(color: String) = viewModelScope.launch { settingsRepo.setThemeColor(color) }
+    fun setThemePreset(index: Int) = viewModelScope.launch { settingsRepo.setThemePreset(index) }
 
     fun setAppIcon(index: Int) = viewModelScope.launch { settingsRepo.setAppIcon(index) }
 }
