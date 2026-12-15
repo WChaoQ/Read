@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -36,7 +37,10 @@ class LibraryViewModel(
 
     init {
         viewModelScope.launch {
-            importedFonts = withContext(Dispatchers.IO) { fonts.list() }
+            withContext(Dispatchers.IO) {
+                importedFonts = fonts.list()
+                settingsRepo.settings.first().customFont?.let { fonts.typeface(it) }
+            }
         }
     }
 
