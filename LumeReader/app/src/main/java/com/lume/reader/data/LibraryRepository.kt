@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lume.reader.format.BookProbe
-import com.lume.reader.format.TextRead
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,9 +21,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-import java.io.InputStreamReader
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
 
 private val Context.libraryStore by preferencesDataStore(name = "lume_library")
 
@@ -48,6 +44,7 @@ class LibraryRepository(private val context: Context) {
         // JSON 反序列化与整库排序放到 IO 线程：阅读时每翻一页都会写盘并触发一次重建，
         // 若留在收集者（主线程）会造成掉帧；distinctUntilChanged 再挡掉内容相同的重复发射。
         .map { prefs -> prefs[key]?.let { runCatching { json.decodeFromString(listSerializer, it) }.getOrNull() } ?: emptyList() }
+        .map { books -> books.filter { it.format == BookFormat.EPUB.name } }
         .map { list -> list.sortedByDescending { if (it.lastOpenedAt > 0) it.lastOpenedAt else it.addedAt } }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
@@ -115,7 +112,7 @@ class LibraryRepository(private val context: Context) {
             name = displayName,
             mime = runCatching { context.contentResolver.getType(uri) }.getOrNull(),
         ) { readHead(uri, 16 * 1024) }
-            ?: error("无法识别「$displayName」的格式（支持 md / txt / epub / pdf）")
+            ?: error("无法识别「$displayName」，目前仅支持 EPUB 文件")
 
         val size = querySize(uri) ?: run {
             openPfd(uri)?.use { it.statSize } ?: 0L
@@ -130,9 +127,7 @@ class LibraryRepository(private val context: Context) {
 
         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
         val info = BookProbe.probe(
-            format,
             BookProbe.guessTitle(displayName),
-            stream = { context.contentResolver.openInputStream(uri) },
             pfd = { openPfd(uri) },
         )
         val coverFile = info.cover?.let { bytes ->
@@ -196,47 +191,11 @@ class LibraryRepository(private val context: Context) {
 
     fun uriOf(book: Book): Uri = Uri.parse(book.contentUri)
 
-    /** 打开源文件描述符（EPUB / PDF 用）。 */
+    /** 打开 EPUB 源文件描述符。 */
     fun openPfd(book: Book): ParcelFileDescriptor? = openPfd(uriOf(book))
 
     private fun openPfd(uri: Uri): ParcelFileDescriptor? = runCatching {
         context.contentResolver.openFileDescriptor(uri, "r")
-    }.getOrNull()
-
-    /** 读取源文件字节（MD / TXT 用）。 */
-    fun readBytes(book: Book): ByteArray? = readBytes(uriOf(book))
-
-    private fun readBytes(uri: Uri): ByteArray? = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-    }.getOrNull()
-
-    /**
-     * 直接把源文件解码成文本。
-     * 与「readBytes().decode()」相比不再同时驻留「整份字节数组 + 完整字符串」两份数据，
-     * 十兆级文本可省下一份与文件等大的内存，避免打开大书时触发 GC 抖动。
-     * 先按头部嗅探的编码严格解码；若中途遇到非法序列（头部全是 ASCII、正文却是 GBK），
-     * 重新打开流按 GB18030 再解一次。
-     */
-    fun readText(book: Book): String? {
-        val uri = uriOf(book)
-        val head = readHead(uri, 8 * 1024) ?: return null
-        val (charset, skip) = TextRead.charsetOf(head)
-        decodeStream(uri, charset, skip)?.let { return it }
-        return decodeStream(uri, Charset.forName("GB18030"), 0)
-    }
-
-    private fun decodeStream(uri: Uri, charset: Charset, skip: Int): String? = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { ins ->
-            var remaining = skip
-            while (remaining > 0) {
-                if (ins.read() < 0) break
-                remaining--
-            }
-            val decoder = charset.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-            InputStreamReader(ins, decoder).use { it.readText() }
-        }
     }.getOrNull()
 
     // -------------------------------------------------------------- 书库操作
@@ -244,6 +203,7 @@ class LibraryRepository(private val context: Context) {
     suspend fun snapshot(): List<Book> = withContext(Dispatchers.IO) {
         context.libraryStore.data.first()[key]
             ?.let { runCatching { json.decodeFromString(listSerializer, it) }.getOrNull() }
+            ?.filter { it.format == BookFormat.EPUB.name }
             ?: emptyList()
     }
 
