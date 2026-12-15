@@ -3,19 +3,11 @@ package com.lume.reader.data
 import kotlinx.serialization.Serializable
 
 enum class BookFormat(val label: String, val ext: String) {
-    MD("Markdown", "md"),
-    TXT("纯文本", "txt"),
-    EPUB("EPUB", "epub"),
-    PDF("PDF", "pdf");
+    EPUB("EPUB", "epub");
 
     companion object {
-        fun of(fileName: String): BookFormat? = when (fileName.substringAfterLast('.', "").lowercase()) {
-            "md", "markdown", "mdown", "mkd", "mdx" -> MD
-            "txt", "text", "log", "mdtext" -> TXT
-            "epub" -> EPUB
-            "pdf" -> PDF
-            else -> null
-        }
+        fun of(fileName: String): BookFormat? =
+            BookFormat.entries.firstOrNull { fileName.substringAfterLast('.', "").equals(it.ext, ignoreCase = true) }
     }
 }
 
@@ -54,12 +46,12 @@ data class Book(
     /** 源文件的 SAF uri。书籍内容始终直接打开源文件，不复制、不落盘。 */
     val contentUri: String = "",
 ) {
-    val type: BookFormat get() = runCatching { BookFormat.valueOf(format) }.getOrDefault(BookFormat.TXT)
+    val type: BookFormat get() = runCatching { BookFormat.valueOf(format) }.getOrDefault(BookFormat.EPUB)
 }
 
 /**
  * 一条目录项。扁平存放，靠 [level] 表达树形层级（先序：父项一定排在其后代之前）。
- * level 只用于比较深浅，起点不要求一致：Markdown 用 1..6、EPUB 目录用 0 起、纯文本用 1/2，
+ * level 只用于比较深浅，EPUB 目录通常从 0 起，
  * 目录面板会换算成相对缩进深度。
  */
 data class TocItem(
