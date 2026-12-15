@@ -242,8 +242,9 @@ fun NativeReaderView(
     )
     handler.dragThreshold = with(density) { 52.dp.toPx() }
     handler.flingThreshold = with(density) { 620.dp.toPx() }
-    handler.canBackward = ready && hasPrev
-    handler.canForward = ready && hasNext
+    // 连续模式是一条贯通全书的 LazyColumn，不存在章节边界翻页事件。
+    handler.canBackward = !vertical && ready && hasPrev
+    handler.canForward = !vertical && ready && hasNext
 
     // 触发续翻时截取旧章当前可见位置之后的剩余块，连同滚动偏移交给新章列表。
     fun captureBridge(): ChapterBridge? {
