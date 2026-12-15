@@ -2,6 +2,7 @@ name: Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
@@ -15,6 +16,8 @@ jobs:
     name: Test and build Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -36,8 +39,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Decode release keystore
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' }}
+        working-directory: LumeReader
+        run: |
+          mkdir -p app
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
+          chmod 600 app/release-key.jks
+
       - name: Run unit tests and assemble APK
         working-directory: LumeReader
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
           ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
@@ -45,7 +60,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: LumeReader-1.20.5-release
+          name: LumeReader-1.20.6-release
           path: LumeReader/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

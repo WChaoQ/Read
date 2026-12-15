@@ -536,8 +536,8 @@ private fun ContinuousReader(
                 block.imagePath?.takeIf { it.isNotBlank() }?.let { it to index }
             }
             val selected = (
-                nearby.filter { it.second < first }.asReversed().take(1) +
-                    nearby.filter { it.second > lastVisible }.take(3)
+                nearby.filter { it.second < first }.asReversed().take(2) +
+                    nearby.filter { it.second > lastVisible }.take(5)
                 ).distinctBy { it.first }
             val targetWidth = contentWidthPx.coerceAtLeast(64)
             withContext(Dispatchers.IO) {
@@ -699,13 +699,14 @@ private fun BlockView(
             } else {
                 Paginator.imageHeight(targetWidth.coerceAtLeast(1).toFloat(), pageHeightPx, block.imageRatio)
             }
-            val heightPx: Int = bitmap?.let { bmp ->
-                (targetWidth.coerceAtLeast(1) * (bmp.height.toFloat() / bmp.width.coerceAtLeast(1)))
-                    .roundToInt().coerceIn(1, pageHeightPx.coerceAtLeast(1) * 2)
-            } ?: fallbackHeight.roundToInt().coerceAtLeast(1)
+            // Keep the measured image slot stable before and after decode. Using the
+            // decoded bitmap ratio here causes every completed image to remeasure the
+            // LazyColumn and shifts the scroll anchor in image-heavy chapters.
+            val heightPx = fallbackHeight.roundToInt().coerceAtLeast(1)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(start = style.insetLeft(block), end = style.insetRight(block))
                     .height(with(density) { heightPx.toDp() }),
                 contentAlignment = Alignment.Center,
             ) {

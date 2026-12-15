@@ -124,6 +124,11 @@ fun LibraryScreen(
             }
             books.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("最近阅读", style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("还没有阅读记录，打开一本书后会显示在这里。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, tonalElevation = 2.dp) {
                         Icon(Icons.Rounded.AutoStories, contentDescription = null,
                             modifier = Modifier.padding(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -141,6 +146,67 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
+                val recentBook = books.asSequence()
+                    .filter { it.lastOpenedAt > 0L }
+                    .maxByOrNull { it.lastOpenedAt }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "recent-reading") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("最近阅读", style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground)
+                        if (recentBook == null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ) {
+                                Text(
+                                    "还没有阅读记录。打开一本书后，这里会显示上一次阅读的图书。",
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .combinedClickable(onClick = { onOpen(recentBook) })
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                BookCover(
+                                    book = recentBook,
+                                    modifier = Modifier.size(width = 68.dp, height = 96.dp),
+                                    corner = 8.dp,
+                                    titleSize = 10,
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        recentBook.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    recentBook.author?.takeIf { it.isNotBlank() }?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(
+                                        "继续上次的阅读  ·  ${(recentBook.progress * 100f).toInt().coerceIn(0, 100)}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Icon(Icons.Rounded.AutoStories, contentDescription = "继续阅读",
+                                    tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
                 items(books, key = { it.id }) { book ->
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
