@@ -1,5 +1,7 @@
 package com.lume.reader.ui
 
+import com.lume.reader.ui.reader.shouldPreserveChapterBridge
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
