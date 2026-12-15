@@ -37,7 +37,7 @@ class FontStore(private val context: Context) {
         val name = queryName(uri) ?: return@withContext null
         if (!isSupported(name)) return@withContext null
         val reportedSize = querySize(uri)
-        require(reportedSize == null || reportedSize in 1..MAX_FONT_BYTES) {
+        require(reportedSize == null || reportedSize < 0 || reportedSize <= MAX_FONT_BYTES) {
             "字体文件超过 64 MiB 限制或文件大小无效"
         }
         val target = uniqueFile(name)
