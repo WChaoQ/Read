@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +55,7 @@ fun SettingsScreen(
     onThemeMode: (Int) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onSeed: (Int) -> Unit,
+    onAppIcon: (Int) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -81,6 +85,59 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("外观", style = MaterialTheme.typography.headlineSmall)
                 Text("主题会同步应用到书库、设置和阅读工具界面。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("应用图标", style = MaterialTheme.typography.titleMedium)
+                    Text("选择桌面上显示的 LumeReader 图标，切换后通常需要启动器刷新。", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val appIcons = listOf(
+                        "绿色（默认）" to R.drawable.ic_app_green,
+                        "羊皮纸" to R.drawable.ic_app_parchment,
+                        "绿茶" to R.drawable.ic_app_tea,
+                        "夜间" to R.drawable.ic_app_night,
+                        "纯黑" to R.drawable.ic_app_black,
+                        "单色（浅）" to R.drawable.ic_app_mono_light,
+                        "单色（深）" to R.drawable.ic_app_mono_dark,
+                        "线性图标" to R.drawable.ic_app_linear,
+                    )
+                    appIcons.chunked(2).forEachIndexed { rowIndex, row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEachIndexed { columnIndex, item ->
+                                val index = rowIndex * 2 + columnIndex
+                                val selected = settings.appIcon == index
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                                        .border(
+                                            if (selected) 2.dp else 1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable { onAppIcon(index) }
+                                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Image(
+                                        painter = painterResource(item.second),
+                                        contentDescription = item.first,
+                                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (selected) Icon(Icons.Rounded.Check, contentDescription = "当前图标", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                        Text(item.first, style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
