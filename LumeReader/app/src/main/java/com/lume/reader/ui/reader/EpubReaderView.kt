@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import com.lume.reader.format.Block
-import com.lume.reader.ui.TextReader
+import com.lume.reader.ui.EpubBlockReader
 import com.lume.reader.vm.SeekTarget
 
 /**
@@ -32,7 +32,7 @@ fun EpubReaderView(
     marginPxDp: Int,
     topInset: Dp,
 ) {
-    TextReader(
+    EpubBlockReader(
         blocks = blocks,
         style = style,
         vertical = vertical,
