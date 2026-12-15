@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -196,7 +197,7 @@ fun SettingsScreen(
             }
 
             SettingsSection("应用图标", Icons.Rounded.Palette, "选择桌面图标样式")
-            SettingsGradientCard {
+            SettingsSolidCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val appIcons = listOf(
                         "绿色" to R.drawable.ic_app_green, "羊皮纸" to R.drawable.ic_app_parchment,
