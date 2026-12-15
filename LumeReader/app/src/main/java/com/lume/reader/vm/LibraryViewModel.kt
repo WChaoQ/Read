@@ -37,10 +37,11 @@ class LibraryViewModel(
 
     init {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                importedFonts = fonts.list()
+            val loadedFonts = withContext(Dispatchers.IO) {
                 settingsRepo.settings.first().customFont?.let { fonts.typeface(it) }
+                fonts.list()
             }
+            importedFonts = loadedFonts
         }
     }
 
