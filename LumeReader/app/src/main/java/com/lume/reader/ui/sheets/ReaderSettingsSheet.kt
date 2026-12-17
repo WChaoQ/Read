@@ -267,9 +267,9 @@ fun ReaderSettingsSheet(
                 SettingsCard {
                     val papers = listOf(
                         Triple("跟随", 0, null),
-                        Triple("纸白", 1, Paper.Light),
-                        Triple("米黄", 2, Paper.Sepia),
-                        Triple("茶绿", 3, Paper.GreenTea),
+                        Triple("暖灰", 1, Paper.Light),
+                        Triple("羊皮纸", 2, Paper.Sepia),
+                        Triple("豆沙绿", 3, Paper.GreenTea),
                         Triple("夜间", 4, Paper.Dark),
                         Triple("纯黑", 5, Paper.PureBlack),
                     )
