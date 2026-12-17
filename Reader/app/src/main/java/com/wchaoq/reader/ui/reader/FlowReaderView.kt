@@ -498,6 +498,7 @@ private fun ContinuousReader(
 
     LaunchedEffect(targetPage, blocks, carryCount, targetScrollFraction) {
         val target = targetPage ?: return@LaunchedEffect
+        restoreOffsetReady = false
         val itemIndex = carryCount + target.coerceIn(0, last)
         if (itemIndex in 0 until itemCount) {
             if (listState.firstVisibleItemIndex != itemIndex) listState.scrollToItem(itemIndex)
