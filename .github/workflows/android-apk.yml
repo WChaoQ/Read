@@ -44,14 +44,14 @@ jobs:
 
       - name: Decode release keystore
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' }}
-        working-directory: LumeReader
+        working-directory: Reader
         run: |
           mkdir -p app
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
           chmod 600 app/release-key.jks
 
       - name: Run unit tests and assemble APK
-        working-directory: LumeReader
+        working-directory: Reader
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -63,7 +63,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: LumeReader-1.21.0-release
-          path: LumeReader/app/build/outputs/apk/release/app-release.apk
+          name: Reader-1.21.0-release
+          path: Reader/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

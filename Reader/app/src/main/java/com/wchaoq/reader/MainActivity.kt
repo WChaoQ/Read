@@ -1,0 +1,229 @@
+package com.wchaoq.reader
+
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.wchaoq.reader.ui.LibraryScreen
+import com.wchaoq.reader.ui.ReaderScreen
+import com.wchaoq.reader.ui.SettingsScreen
+import com.wchaoq.reader.vm.LibraryViewModel
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.core.view.WindowCompat
+import com.wchaoq.reader.ui.theme.ReaderShapes
+import com.wchaoq.reader.ui.theme.ReaderTypography
+import com.wchaoq.reader.ui.theme.SeedColors
+import com.wchaoq.reader.ui.theme.schemeFor
+import com.wchaoq.reader.vm.ReaderViewModel
+
+class MainActivity : ComponentActivity() {
+
+    private var incoming by mutableStateOf<List<Uri>>(emptyList())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        incoming = extract(intent)
+
+        setContent {
+            val container = (application as ReaderApp).container
+            val libraryVm: LibraryViewModel = viewModel(factory = ReaderViewModelFactory(container))
+            val settings by libraryVm.settings.collectAsStateWithLifecycle()
+            LaunchedEffect(settings.appIcon) { setLauncherIcon(settings.appIcon) }
+
+            val dark = when (settings.themeMode) {
+                1 -> false
+                2 -> true
+                else -> isSystemInDarkTheme()
+            }
+            val seed = SeedColors[settings.themePreset.coerceIn(0, SeedColors.lastIndex)].second
+            val colorScheme = remember(dark, settings.themePreset) { schemeFor(seed, dark) }
+            SideEffect {
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = ReaderTypography,
+                shapes = ReaderShapes,
+            ) {
+                ReaderRoot(
+                    container = container,
+                    libraryVm = libraryVm,
+                    incoming = incoming,
+                    settings = settings,
+                    onIncomingConsumed = { incoming = emptyList() },
+                    onAppIcon = { index -> libraryVm.setAppIcon(index); setLauncherIcon(index) },
+                )
+            }
+        }
+    }
+
+    private fun setLauncherIcon(index: Int) {
+        val aliases = listOf(
+            ".launcher.GreenAlias",
+            ".launcher.ParchmentAlias",
+            ".launcher.TeaAlias",
+            ".launcher.NightAlias",
+            ".launcher.BlackAlias",
+            ".launcher.MonoLightAlias",
+            ".launcher.MonoDarkAlias",
+            ".launcher.LinearAlias",
+        )
+        val selected = index.coerceIn(0, aliases.lastIndex)
+        val flags = android.content.pm.PackageManager.DONT_KILL_APP
+        // Enable the new launcher entry first so the launcher never temporarily loses the app.
+        packageManager.setComponentEnabledSetting(
+            ComponentName(this, packageName + aliases[selected]),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            flags,
+        )
+        aliases.forEachIndexed { i, alias ->
+            if (i != selected) {
+                packageManager.setComponentEnabledSetting(
+                    ComponentName(this, packageName + alias),
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    flags,
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val uris = extract(intent)
+        if (uris.isNotEmpty()) incoming = uris
+    }
+
+    private fun extract(intent: Intent?): List<Uri> {
+        intent ?: return emptyList()
+        val shared = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(
+                @Suppress("DEPRECATION")
+                (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+            )
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                (intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList())
+            }
+            else -> emptyList()
+        }
+        // 部分文件管理器只通过 ClipData 传递 URI；统一合并并去重，兼容单文件与多文件分享。
+        val clipped = buildList {
+            val clip = intent.clipData ?: return@buildList
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let(::add)
+            }
+        }
+        return (shared + clipped).distinct()
+    }
+}
+
+@Composable
+private fun ReaderRoot(
+    container: AppContainer,
+    libraryVm: LibraryViewModel,
+    incoming: List<Uri>,
+    settings: com.wchaoq.reader.data.ReaderSettings,
+    onIncomingConsumed: () -> Unit,
+    onAppIcon: (Int) -> Unit,
+) {
+    var openBookId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val booksState by libraryVm.books.collectAsStateWithLifecycle()
+    val books = booksState.orEmpty()
+
+    LaunchedEffect(incoming) {
+        if (incoming.isNotEmpty()) {
+            libraryVm.import(incoming) { id -> openBookId = id }
+            onIncomingConsumed()
+        }
+    }
+
+    val currentId = openBookId
+    val route = currentId ?: if (showSettings) "__settings__" else "__library__"
+
+    AnimatedContent(
+        targetState = route,
+        transitionSpec = {
+            (slideInHorizontally(initialOffsetX = { it / 28 }, animationSpec = tween(180)) +
+                fadeIn(animationSpec = tween(180))) togetherWith
+                (slideOutHorizontally(targetOffsetX = { -it / 36 }, animationSpec = tween(140)) +
+                    fadeOut(animationSpec = tween(140)))
+        },
+        label = "root-screen-transition",
+    ) { targetRoute ->
+        when (targetRoute) {
+            "__settings__" -> SettingsScreen(
+                settings = settings,
+                importedFonts = libraryVm.importedFonts,
+                onBack = { showSettings = false },
+                onThemeMode = libraryVm::setThemeMode,
+                onThemePreset = libraryVm::setThemePreset,
+                onAppIcon = onAppIcon,
+                onImportFont = libraryVm::importFont,
+                onDeleteFont = libraryVm::deleteFont,
+            )
+
+            "__library__" -> LibraryScreen(
+                books = books,
+                libraryLoaded = booksState != null,
+                importing = libraryVm.importing,
+                message = libraryVm.message,
+                onClearMessage = libraryVm::clearMessage,
+                onImportUris = { libraryVm.import(it) },
+                onOpen = { openBookId = it.id },
+                onDelete = libraryVm::delete,
+                onSettings = { showSettings = true },
+            )
+
+            else -> {
+                val readerVm: ReaderViewModel = viewModel(
+                    key = "reader-$targetRoute",
+                    factory = ReaderViewModelFactory(container, targetRoute),
+                )
+                BackHandler(enabled = currentId == targetRoute) {
+                    readerVm.persistNow()
+                    openBookId = null
+                }
+                ReaderScreen(
+                    vm = readerVm,
+                    importedFonts = libraryVm.importedFonts,
+                    onCustomFont = libraryVm::selectFont,
+                    onBack = {
+                        readerVm.persistNow()
+                        openBookId = null
+                    },
+                )
+            }
+        }
+    }
+}
