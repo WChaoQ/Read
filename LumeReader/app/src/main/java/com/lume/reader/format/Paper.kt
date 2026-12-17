@@ -12,10 +12,15 @@ data class PaperColors(
 )
 
 object Paper {
-    val Light = PaperColors("#FCFCF8", "#20251F", "#687067", "#F1F3EC", "#DDE2D8", "#527A62")
-    val Sepia = PaperColors("#F4EBD8", "#42382A", "#766A55", "#ECE0C7", "#DCCDAE", "#8C6941")
-    val GreenTea = PaperColors("#EAF1E6", "#29382D", "#637365", "#DFE9DC", "#CAD8C8", "#4D7458")
-    val Dark = PaperColors("#171B19", "#E4E9E2", "#A2ADA3", "#222925", "#343E37", "#9AC5A4")
+    // Warm gray / soft white
+    val Light = PaperColors("#EAEAEF", "#2C2C2C", "#66666D", "#F2F2F5", "#D5D5DC", "#526F7C")
+    // Classic warm parchment
+    val Sepia = PaperColors("#F4ECD8", "#5B4636", "#786653", "#EEE3CC", "#DCCEB5", "#8C6941")
+    // Soft bean-sprout green
+    val GreenTea = PaperColors("#C7EDCC", "#2E3A2F", "#59685A", "#B9E1BF", "#A5CDAA", "#456B58")
+    // Night charcoal with comfortable medium-light text
+    val Dark = PaperColors("#1E1E1E", "#B0B0B0", "#9A9A9A", "#282828", "#3A3A3A", "#A8C7AD")
+    // Kept as an optional extra-low-light mode
     val PureBlack = PaperColors("#000000", "#E6E6E6", "#999999", "#111111", "#292929", "#A8C7AD")
 
     fun of(settings: ReaderSettings, systemDark: Boolean): PaperColors = when (settings.paper) {
