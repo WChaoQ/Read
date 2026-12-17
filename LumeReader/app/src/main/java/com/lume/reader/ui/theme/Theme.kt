@@ -1,18 +1,25 @@
 package com.lume.reader.ui.theme
 
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 
 val SeedColors = listOf(
     "苔绿" to Color(0xFF456B58),
@@ -147,3 +154,44 @@ val LumeTypography = Typography(
 
 @Composable
 fun lumeAccent(seedIndex: Int): Color = SeedColors[seedIndex.mod(SeedColors.size)].second
+
+
+/**
+ * The single application-wide theme entry point.
+ * Keep this implementation in Theme.kt so every Compose screen shares one ColorScheme.
+ */
+@Composable
+fun LumeTheme(
+    themeMode: Int = 0,
+    themePreset: Int = 0,
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (themeMode) {
+        1 -> false
+        2 -> true
+        else -> systemDark
+    }
+    val seed = SeedColors[themePreset.coerceIn(0, SeedColors.lastIndex)].second
+    val scheme = remember(dark, themePreset, seed) { schemeFor(seed, dark) }
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = scheme,
+        typography = LumeTypography,
+        shapes = LumeShapes,
+        content = content,
+    )
+}
