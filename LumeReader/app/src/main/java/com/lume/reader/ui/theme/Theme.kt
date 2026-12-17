@@ -23,46 +23,45 @@ val SeedColors = listOf(
     "石墨蓝" to Color(0xFF536477),
 )
 
-fun mix(a: Color, b: Color, t: Float): Color = Color(
-    red = a.red + (b.red - a.red) * t,
-    green = a.green + (b.green - a.green) * t,
-    blue = a.blue + (b.blue - a.blue) * t,
-    alpha = a.alpha + (b.alpha - a.alpha) * t,
-)
-
-private val LightBackground = Color(0xFFF6F7F5)
+// Global reading-friendly neutral palette. Accent colors never replace these neutrals.
+private val LightBackground = Color(0xFFF5F5F5)
 private val LightSurface = Color(0xFFFFFFFF)
-private val DarkBackground = Color(0xFF111318)
-private val DarkSurface = Color(0xFF1A1D23)
+private val LightText = Color(0xFF212121)
+private val LightSecondaryText = Color(0xFF666666)
+
+private val DarkBackground = Color(0xFF121212)
+private val DarkSurface = Color(0xFF212121)
+private val DarkText = Color(0xFFE0E0E0)
+private val DarkSecondaryText = Color(0xFFBDBDBD)
 
 fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
     darkColorScheme(
-        primary = mix(seed, Color.White, 0.42f),
-        onPrimary = Color(0xFF101A14),
-        primaryContainer = mix(seed, Color.Black, 0.52f),
-        onPrimaryContainer = mix(seed, Color.White, 0.78f),
-        secondary = mix(seed, Color.White, 0.62f),
-        onSecondary = mix(seed, Color.Black, 0.72f),
-        secondaryContainer = mix(seed, Color.Black, 0.72f),
-        onSecondaryContainer = mix(seed, Color.White, 0.78f),
+        primary = mix(seed, Color.White, 0.38f),
+        onPrimary = Color(0xFF171717),
+        primaryContainer = mix(seed, Color.Black, 0.48f),
+        onPrimaryContainer = Color(0xFFE0E0E0),
+        secondary = mix(seed, Color.White, 0.55f),
+        onSecondary = Color(0xFF171717),
+        secondaryContainer = Color(0xFF303030),
+        onSecondaryContainer = Color(0xFFE0E0E0),
         tertiary = mix(seed, Color(0xFFE0B58F), 0.58f),
         onTertiary = Color(0xFF241B16),
-        tertiaryContainer = mix(seed, Color(0xFF694D3C), 0.55f),
-        onTertiaryContainer = Color(0xFFF7E6D8),
+        tertiaryContainer = Color(0xFF3A302B),
+        onTertiaryContainer = Color(0xFFE8D8CC),
         background = DarkBackground,
-        onBackground = Color(0xFFE5EAE4),
+        onBackground = DarkText,
         surface = DarkSurface,
-        onSurface = Color(0xFFE5EAE4),
+        onSurface = DarkText,
         surfaceTint = seed,
-        surfaceContainerLowest = Color(0xFF0D0F13),
-        surfaceContainerLow = Color(0xFF171A20),
-        surfaceContainer = Color(0xFF20242B),
-        surfaceContainerHighest = Color(0xFF333842),
-        surfaceVariant = Color(0xFF30343B),
-        onSurfaceVariant = Color(0xFFBEC9C0),
-        surfaceContainerHigh = Color(0xFF292E36),
-        outline = Color(0xFF84958A),
-        outlineVariant = Color(0xFF3B414A),
+        surfaceContainerLowest = DarkBackground,
+        surfaceContainerLow = Color(0xFF191919),
+        surfaceContainer = DarkSurface,
+        surfaceContainerHigh = Color(0xFF292929),
+        surfaceContainerHighest = Color(0xFF333333),
+        surfaceVariant = Color(0xFF303030),
+        onSurfaceVariant = DarkSecondaryText,
+        outline = Color(0xFF8A8A8A),
+        outlineVariant = Color(0xFF484848),
         error = Color(0xFFFFB4AB),
         onError = Color(0xFF690005),
     )
@@ -71,33 +70,40 @@ fun schemeFor(seed: Color, dark: Boolean): ColorScheme = if (dark) {
         primary = seed,
         onPrimary = Color.White,
         primaryContainer = mix(seed, Color.White, 0.86f),
-        onPrimaryContainer = mix(seed, Color.Black, 0.68f),
-        secondary = mix(seed, Color(0xFF58635D), 0.55f),
+        onPrimaryContainer = LightText,
+        secondary = mix(seed, Color(0xFF666666), 0.35f),
         onSecondary = Color.White,
-        secondaryContainer = mix(seed, Color.White, 0.90f),
-        onSecondaryContainer = mix(seed, Color.Black, 0.70f),
+        secondaryContainer = Color(0xFFEAEAEA),
+        onSecondaryContainer = LightText,
         tertiary = mix(seed, Color(0xFF805B45), 0.45f),
         onTertiary = Color.White,
-        tertiaryContainer = mix(seed, Color(0xFFF2E2D6), 0.72f),
+        tertiaryContainer = Color(0xFFF0E8E3),
         onTertiaryContainer = Color(0xFF39291F),
         background = LightBackground,
-        onBackground = Color(0xFF202720),
+        onBackground = LightText,
         surface = LightSurface,
-        onSurface = Color(0xFF202720),
+        onSurface = LightText,
         surfaceTint = seed,
-        surfaceContainerLowest = Color.White,
-        surfaceContainerLow = Color(0xFFF9FAF8),
-        surfaceContainer = Color(0xFFEFF1EE),
-        surfaceContainerHighest = Color(0xFFDDE3DC),
-        surfaceVariant = Color(0xFFE9ECE9),
-        onSurfaceVariant = Color(0xFF58635A),
-        surfaceContainerHigh = Color(0xFFE6EAE6),
-        outline = Color(0xFF778278),
-        outlineVariant = Color(0xFFD3DBD1),
+        surfaceContainerLowest = LightSurface,
+        surfaceContainerLow = Color(0xFFFAFAFA),
+        surfaceContainer = Color(0xFFF0F0F0),
+        surfaceContainerHigh = Color(0xFFEAEAEA),
+        surfaceContainerHighest = Color(0xFFE0E0E0),
+        surfaceVariant = Color(0xFFEEEEEE),
+        onSurfaceVariant = LightSecondaryText,
+        outline = Color(0xFF777777),
+        outlineVariant = Color(0xFFD6D6D6),
         error = Color(0xFFBA1A1A),
         onError = Color.White,
     )
 }
+
+fun mix(a: Color, b: Color, t: Float): Color = Color(
+    red = a.red + (b.red - a.red) * t,
+    green = a.green + (b.green - a.green) * t,
+    blue = a.blue + (b.blue - a.blue) * t,
+    alpha = a.alpha + (b.alpha - a.alpha) * t,
+)
 
 val LumeShapes = Shapes(
     extraSmall = RoundedCornerShape(5.dp),
