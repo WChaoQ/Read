@@ -210,7 +210,6 @@ fun NativeReaderView(
     onTap: (Float, Float) -> Unit,
     imageLoader: (String, Int) -> Bitmap?,
     vertical: Boolean = false,
-    pageAnimation: Int = 0,
     ready: Boolean = true,
     hasPrev: Boolean = false,
     hasNext: Boolean = false,
@@ -329,7 +328,6 @@ fun NativeReaderView(
                 pageWidthPx = pageWidthPx,
                 marginPx = marginPx,
                 initialPage = initialPage,
-                pageAnimation = pageAnimation,
                 targetPage = targetPage,
                 onTargetConsumed = onTargetConsumed,
                 onPageChanged = onPageChanged,
@@ -406,7 +404,6 @@ private fun PagerReader(
     pageWidthPx: Int,
     marginPx: Int,
     initialPage: Int,
-    pageAnimation: Int,
     targetPage: Int?,
     onTargetConsumed: () -> Unit,
     onPageChanged: (Int, Int) -> Unit,
@@ -461,15 +458,7 @@ private fun PagerReader(
                 imageLoader = imageLoader,
                 onTap = { x, y -> onTap(x, y) },
                 edgeLine = true,
-                modifier = Modifier
-                    .graphicsLayer {
-                        if (pageAnimation == 1 && index != pagerState.currentPage) {
-                            // Pager normally moves both pages. Cancel the neighbour's movement
-                            // so it stays underneath while the current page slides above it.
-                            translationX = -pageOffset * size.width
-                        }
-                    }
-                    .zIndex(if (index == pagerState.currentPage) 1f else 0f),
+                modifier = Modifier,
             )
         }
     }
