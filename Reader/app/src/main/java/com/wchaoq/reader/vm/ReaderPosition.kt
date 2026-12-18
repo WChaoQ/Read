@@ -16,32 +16,6 @@ data class ReaderPosition(
     )
 }
 
-/**
- * Resolve a global block index to the chapter whose start offset is the greatest
- * value not exceeding it. Repeated offsets intentionally select the last chapter
- * at that boundary; callers that need to skip empty chapters should use
- * ReaderDocument.chapterIndexForBlock, which also checks chapter end offsets.
- */
-internal fun resolveChapterIndexForBlock(
-    chapterStarts: List<Int>,
-    blockIndex: Int,
-): Int {
-    if (chapterStarts.isEmpty() || blockIndex < 0) return -1
-    var low = 0
-    var high = chapterStarts.lastIndex
-    var candidate = -1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        if (chapterStarts[mid] <= blockIndex) {
-            candidate = mid
-            low = mid + 1
-        } else {
-            high = mid - 1
-        }
-    }
-    return candidate
-}
-
 internal data class ChapterReadingPosition(
     val chapterIndex: Int,
     val localBlockIndex: Int,
