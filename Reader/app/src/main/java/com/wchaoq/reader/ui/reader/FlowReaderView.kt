@@ -241,6 +241,8 @@ fun NativeReaderView(
     initialPage: Int = 0,
     /** 恢复位置时首个可见项已滚出的比例（相对该项高度），用于还原页内偏移。 */
     targetScrollFraction: Float = 0f,
+    /** Exact character anchor for Pager -> continuous-flow restoration. */
+    targetCharacterOffset: Int = 0,
     targetPage: Int?,
     targetGeneration: Long,
     onTargetConsumed: (Long) -> Unit,
@@ -364,6 +366,7 @@ fun NativeReaderView(
                 targetPage = targetPage,
                 targetGeneration = targetGeneration,
                 targetScrollFraction = targetScrollFraction,
+                targetCharacterOffset = targetCharacterOffset,
                 itemHeightPx = itemHeightPx,
                 onTargetConsumed = onTargetConsumed,
                 onPageChanged = onPageChanged,
