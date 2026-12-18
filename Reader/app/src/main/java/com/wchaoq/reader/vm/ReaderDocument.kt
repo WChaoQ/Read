@@ -48,17 +48,22 @@ class ReaderDocument(
         if (blockIndex !in blocks.indices || chapterStarts.isEmpty()) return -1
         var low = 0
         var high = chapterStarts.lastIndex
-        var result = -1
+        var candidate = -1
         while (low <= high) {
             val mid = (low + high) ushr 1
             if (chapterStarts[mid] <= blockIndex) {
-                result = mid
+                candidate = mid
                 low = mid + 1
             } else {
                 high = mid - 1
             }
         }
-        return result.takeIf { it >= 0 && blockIndex < chapterEnds[it] } ?: -1
+        // Empty spine entries may share the same start as the next real chapter.
+        // Walk backwards until a non-empty range actually contains the requested block.
+        for (index in candidate downTo 0) {
+            if (blockIndex in chapterStarts[index] until chapterEnds[index]) return index
+        }
+        return -1
     }
 
     fun chapterRange(index: Int): IntRange {
