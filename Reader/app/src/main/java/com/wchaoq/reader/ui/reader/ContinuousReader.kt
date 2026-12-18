@@ -106,6 +106,7 @@ internal fun ContinuousReader(
     targetPage: Int?,
     targetGeneration: Long,
     targetScrollFraction: Float,
+    targetCharacterOffset: Int,
     itemHeightPx: Int,
     onTargetConsumed: (Long) -> Unit,
     onPageChanged: (Int, Int) -> Unit,
@@ -158,7 +159,7 @@ internal fun ContinuousReader(
         return FlowEntry(blocks, Slice(blockIndex, 0, 0), "block:$blockIndex", block.kind)
     }
 
-    LaunchedEffect(targetPage, targetGeneration, blocks, carryCount, targetScrollFraction) {
+    LaunchedEffect(targetPage, targetGeneration, blocks, carryCount, targetScrollFraction, targetCharacterOffset) {
         val target = targetPage ?: return@LaunchedEffect
         restoreOffsetReady = false
         val itemIndex = carryCount + target.coerceIn(0, last)
@@ -170,8 +171,21 @@ internal fun ContinuousReader(
                 pendingPageCallbackItem = itemIndex.takeIf { needsItemChange }?.let { targetGeneration to it }
                 pendingSampleCallbackItem = itemIndex.takeIf { needsItemChange }?.let { targetGeneration to it }
                 listState.scrollToItem(itemIndex)
-                if (targetScrollFraction > 0f) {
-                    withFrameNanos { }
+                // Wait until the target block is composed and its real TextLayoutResult
+                // is available. A character anchor can then be aligned by its actual
+                // glyph line rather than by character-count / block-height estimation.
+                withFrameNanos { }
+                val measured = textLayouts[target]
+                val textLayout = measured?.second
+                val textLength = textLayout?.layoutInput?.text?.length ?: 0
+                val localOffset = (targetCharacterOffset - (measured?.first ?: 0))
+                    .coerceIn(0, (textLength - 1).coerceAtLeast(0))
+                val exactOffset = if (textLayout != null && textLength > 0 && targetCharacterOffset > 0) {
+                    textLayout.getCursorRect(localOffset).top.roundToInt().coerceAtLeast(0)
+                } else null
+                if (exactOffset != null) {
+                    listState.scrollToItem(itemIndex, exactOffset)
+                } else if (targetScrollFraction > 0f) {
                     val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }?.size ?: 0
                     if (height > 0) listState.scrollToItem(itemIndex, (height * targetScrollFraction.coerceIn(0f, 0.95f)).roundToInt())
                 }
