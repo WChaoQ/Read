@@ -189,36 +189,37 @@ class ReaderViewModel(
     private suspend fun loadEpub(book: Book, bookFile: EpubBook) {
         epub = bookFile
 
-        // Parse each chapter on IO and retain its parsed blocks in the document snapshot.
-        // Previously only counts survived; lazy List.get() could then decompress ZIP and
-        // parse XHTML on the UI thread, and the 5-entry LRU forced repeat parsing.
-        val chapterCounts = ArrayList<Int>(bookFile.chapters.size)
-        val allBlocks = ArrayList<Block>()
-        bookFile.chapters.indices.toList().chunked(2).forEach { batch ->
-            val parsed = coroutineScope {
-                batch.map { chapterIndex ->
-                    async(Dispatchers.IO) { bookFile.chapterBlocks(chapterIndex) }
-                }.awaitAll()
+        // Parsing, flattening, prefix-index construction and anchor-index construction all
+        // stay off the main thread. Only the completed immutable snapshot is published to UI.
+        readerDocument = withContext(Dispatchers.IO) {
+            val chapterCounts = ArrayList<Int>(bookFile.chapters.size)
+            val allBlocks = ArrayList<Block>()
+            bookFile.chapters.indices.toList().chunked(2).forEach { batch ->
+                val parsed = coroutineScope {
+                    batch.map { chapterIndex ->
+                        async(Dispatchers.IO) { bookFile.chapterBlocks(chapterIndex) }
+                    }.awaitAll()
+                }
+                parsed.forEach { chapterBlocks ->
+                    chapterCounts += chapterBlocks.size
+                    allBlocks.addAll(chapterBlocks)
+                }
             }
-            parsed.forEach { chapterBlocks ->
-                chapterCounts += chapterBlocks.size
-                allBlocks.addAll(chapterBlocks)
+            val starts = ArrayList<Int>(chapterCounts.size)
+            val ends = ArrayList<Int>(chapterCounts.size)
+            var totalBlocks = 0
+            chapterCounts.forEach { count ->
+                starts += totalBlocks
+                totalBlocks += count
+                ends += totalBlocks
             }
+            // Plain in-memory list: get(index) is O(1) and never performs ZIP/XHTML work.
+            ReaderDocument(
+                blocks = allBlocks,
+                chapterStarts = starts,
+                chapterEnds = ends,
+            )
         }
-        val starts = ArrayList<Int>(chapterCounts.size)
-        val ends = ArrayList<Int>(chapterCounts.size)
-        var totalBlocks = 0
-        chapterCounts.forEach { count ->
-            starts += totalBlocks
-            totalBlocks += count
-            ends += totalBlocks
-        }
-        // Plain in-memory list: get(index) is O(1) and never performs ZIP/XHTML work.
-        readerDocument = ReaderDocument(
-            blocks = allBlocks,
-            chapterStarts = starts,
-            chapterEnds = ends,
-        )
 
         val fallback = bookFile.chapters.mapIndexed { index, chapter ->
             TocItem(title = chapter.title, level = 0, anchor = "ch$index", chapterIndex = index)
