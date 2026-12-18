@@ -627,6 +627,7 @@ internal fun BlockView(
                     text = text,
                     style = style.textStyle(block, continuation),
                     modifier = Modifier.weight(1f),
+                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it) },
                 )
             }
         }
