@@ -65,6 +65,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -139,7 +141,8 @@ internal fun ContinuousReader(
     // Real Compose text layout is retained per composed block. This lets scroll
     // sampling map a vertical position to a glyph offset instead of assuming
     // character count is proportional to rendered height.
-    val textLayouts = remember(blocks) { mutableMapOf<Int, Pair<Int, TextLayoutResult>>() }
+    val textLayouts = remember(blocks) { mutableMapOf<Int, Triple<Int, TextLayoutResult, LayoutCoordinates?>>() }
+    var viewportCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val itemCount = carryCount + blocks.size
     var restoreOffsetReady by remember(blocks) { mutableStateOf(false) }
     // Keep position callbacks suppressed until the LazyColumn has actually reached a
@@ -177,11 +180,20 @@ internal fun ContinuousReader(
                 withFrameNanos { }
                 val measured = textLayouts[target]
                 val textLayout = measured?.second
+                val textCoordinates = measured?.third
+                val viewport = viewportCoordinates
                 val textLength = textLayout?.layoutInput?.text?.length ?: 0
                 val localOffset = (targetCharacterOffset - (measured?.first ?: 0))
                     .coerceIn(0, (textLength - 1).coerceAtLeast(0))
-                val exactOffset = if (textLayout != null && textLength > 0) {
-                    textLayout.getCursorRect(localOffset).top.roundToInt().coerceAtLeast(0)
+                // Resolve the glyph's real screen position, including paragraph and
+                // container insets, then convert it into LazyColumn viewport coordinates.
+                val exactOffset = if (textLayout != null && textLength > 0 &&
+                    textCoordinates != null && viewport != null &&
+                    textCoordinates.isAttached && viewport.isAttached
+                ) {
+                    val cursorTop = textLayout.getCursorRect(localOffset).top
+                    val cursorInRoot = textCoordinates.localToRoot(Offset(0f, cursorTop))
+                    viewport.rootToLocal(cursorInRoot).y.roundToInt().coerceAtLeast(0)
                 } else null
                 if (exactOffset != null) {
                     listState.scrollToItem(itemIndex, exactOffset)
@@ -299,7 +311,7 @@ internal fun ContinuousReader(
         state = listState,
         modifier = modifier.fillMaxSize().graphicsLayer {
             alpha = if (targetPage != null && targetScrollFraction > 0f && !restoreOffsetReady) 0f else 1f
-        }.pointerInput(onTap) {
+        }.onGloballyPositioned { viewportCoordinates = it }.pointerInput(onTap) {
             detectTapGestures { offset ->
                 onTap((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f))
             }
@@ -337,8 +349,8 @@ internal fun ContinuousReader(
                         pageWidthPx = contentWidthPx,
                         imageLoader = imageLoader,
                         continuousMode = true,
-                        onTextLayout = { blockIndex, sliceStart, layout ->
-                            textLayouts[blockIndex] = sliceStart to layout
+                        onTextLayout = { blockIndex, sliceStart, layout, coordinates ->
+                            textLayouts[blockIndex] = Triple(sliceStart, layout, coordinates)
                         },
                     )
                     if (index == itemCount - 1) Spacer(Modifier.height(28.dp))
