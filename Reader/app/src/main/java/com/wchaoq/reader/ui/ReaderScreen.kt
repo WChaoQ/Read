@@ -407,7 +407,7 @@ private fun LoadingView(accent: Color, muted: Color) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = accent, strokeWidth = 2.dp, modifier = Modifier.size(30.dp))
             Spacer(Modifier.height(16.dp))
-            Text("正在排版…", fontSize = 13.sp, color = muted)
+            Text("正在打开并排版…", fontSize = 13.sp, color = muted)
         }
     }
 }
