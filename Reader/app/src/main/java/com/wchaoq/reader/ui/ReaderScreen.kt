@@ -85,6 +85,7 @@ import com.wchaoq.reader.ui.sheets.ReaderSettingsSheet
 import com.wchaoq.reader.ui.sheets.TocSheet
 import com.wchaoq.reader.vm.ReaderViewModel
 import com.wchaoq.reader.vm.SeekTarget
+import com.wchaoq.reader.vm.resolveFlowBlockFraction
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -582,8 +583,8 @@ internal fun EpubBlockReader(
             // block so switching Pager -> Flow does not jump to the block's first line.
             val targetBlock = blocks.getOrNull(target.anchorBlock)
             val targetTextLength = targetBlock?.let { style.display(it, false).length } ?: 0
-            targetScrollFraction = if (vertical && targetTextLength > 0) {
-                (target.anchorOffset.toFloat() / targetTextLength).coerceIn(0f, 0.98f)
+            targetScrollFraction = if (vertical) {
+                resolveFlowBlockFraction(target.anchorOffset, targetTextLength, target.scrollFraction)
             } else {
                 target.scrollFraction
             }
