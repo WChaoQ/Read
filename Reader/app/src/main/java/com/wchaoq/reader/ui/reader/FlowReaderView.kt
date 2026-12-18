@@ -558,6 +558,11 @@ private fun ContinuousReader(
     val carryCount = carryEntries.size
     val itemCount = carryCount + blocks.size
     var restoreOffsetReady by remember(blocks) { mutableStateOf(false) }
+    // Keep position callbacks suppressed until the LazyColumn has actually reached a
+    // requested destination. scrollToItem() and snapshotFlow collectors are independent
+    // coroutines; without this gate an old visible item can overwrite a TOC destination.
+    var pendingPageCallbackItem by remember { mutableStateOf<Int?>(null) }
+    var pendingSampleCallbackItem by remember { mutableStateOf<Int?>(null) }
 
     // Resolve only the item requested by LazyColumn. Avoid a second FlowEntry for every block.
     fun entryAt(index: Int): FlowEntry? {
@@ -573,7 +578,10 @@ private fun ContinuousReader(
         restoreOffsetReady = false
         val itemIndex = carryCount + target.coerceIn(0, last)
         if (itemIndex in 0 until itemCount) {
-            if (listState.firstVisibleItemIndex != itemIndex) listState.scrollToItem(itemIndex)
+            val needsScroll = listState.firstVisibleItemIndex != itemIndex
+            pendingPageCallbackItem = itemIndex.takeIf { needsScroll }
+            pendingSampleCallbackItem = itemIndex.takeIf { needsScroll }
+            if (needsScroll) listState.scrollToItem(itemIndex)
             if (targetScrollFraction > 0f) {
                 withFrameNanos { }
                 val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }?.size ?: 0
@@ -586,6 +594,11 @@ private fun ContinuousReader(
 
     LaunchedEffect(listState, blocks, carryCount) {
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
+            val pending = pendingPageCallbackItem
+            if (pending != null) {
+                if (item != pending) return@collect
+                pendingPageCallbackItem = null
+            }
             currentOnPageChanged((item - carryCount).coerceIn(0, last), blocks.size)
         }
     }
@@ -597,6 +610,11 @@ private fun ContinuousReader(
             val fraction = if (height > 0) (listState.firstVisibleItemScrollOffset.toFloat() / height).coerceIn(0f, 0.98f) else 0f
             item to fraction
         }.collect { (item, fraction) ->
+            val pending = pendingSampleCallbackItem
+            if (pending != null) {
+                if (item != pending) return@collect
+                pendingSampleCallbackItem = null
+            }
             val entry = entryAt(item)
             val block = entry?.let { it.blocks.getOrNull(it.slice.blockIndex) }
             // LazyColumn 的 itemFraction 是块内垂直位置的稳定近似。
