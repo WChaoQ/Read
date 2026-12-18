@@ -610,7 +610,7 @@ internal fun EpubBlockReader(
 
         // chapterId 仅在切换章节时变化：阅读器状态随章重建并一次定位到位；
         // 调整字号/行距不改变它，滚动位置得以保留
-        key(snapshot.chapterId, snapshot.chapterStart, vertical) {
+        key(snapshot.chapterId, vertical) {
             // 只在章节重建时取出衔接页；调字号/行距不重算，滚动位置得以保留
             val activeBridge = remember(snapshot.chapterId) { bridgeHolder.value }
             NativeReaderView(
