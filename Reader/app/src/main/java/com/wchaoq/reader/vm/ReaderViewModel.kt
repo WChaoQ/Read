@@ -15,6 +15,7 @@ import com.wchaoq.reader.format.EpubBook
 import com.wchaoq.reader.format.RichDoc
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -191,11 +192,17 @@ class ReaderViewModel(
         // First build a lightweight global index. Chapter bodies are parsed one at a time;
         // EpubBook's bounded LRU retains only the active chapter and its neighbors.
         val chapterCounts = ArrayList<Int>(bookFile.chapters.size)
-        bookFile.chapters.indices.forEach { chapterIndex ->
-            val count = withContext(Dispatchers.IO) {
-                bookFile.chapterBlocks(chapterIndex).size
+        // Sequentially parsing every chapter makes large books appear stuck even though
+        // the work is off the main thread. Parse a small bounded batch concurrently:
+        // this overlaps ZIP reads and HTML tokenization without creating an unbounded
+        // number of chapter-sized strings/Block lists on low-memory devices.
+        bookFile.chapters.indices.toList().chunked(2).forEach { batch ->
+            val counts = coroutineScope {
+                batch.map { chapterIndex ->
+                    async(Dispatchers.IO) { bookFile.chapterBlocks(chapterIndex).size }
+                }.awaitAll()
             }
-            chapterCounts += count
+            chapterCounts.addAll(counts)
         }
         val starts = ArrayList<Int>(chapterCounts.size)
         val ends = ArrayList<Int>(chapterCounts.size)
