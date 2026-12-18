@@ -237,3 +237,28 @@ object NavTocParser {
         return String(out.toByteArray(), Charsets.UTF_8)
     }
 }
+
+
+/**
+ * Resolve each TOC entry to its own spine chapter or the first navigable descendant.
+ * Entries are preorder-sorted, so a reverse stack walk keeps this O(n) even for
+ * deeply nested or very large EPUB navigation documents.
+ */
+internal fun mapTocEntriesToChapterIndices(
+    entries: List<TocEntry>,
+    pathToChapter: Map<String, Int>,
+): IntArray {
+    val chapterOf = IntArray(entries.size) { -1 }
+    val descendants = ArrayDeque<Pair<Int, Int>>()
+    for (i in entries.indices.reversed()) {
+        val entry = entries[i]
+        while (descendants.lastOrNull()?.first?.let { it <= entry.level } == true) {
+            descendants.removeLast()
+        }
+        val direct = entry.path.takeIf { it.isNotEmpty() }?.let(pathToChapter::get)
+        val chapter = direct ?: descendants.lastOrNull()?.second ?: -1
+        chapterOf[i] = chapter
+        if (chapter >= 0) descendants.addLast(entry.level to chapter)
+    }
+    return chapterOf
+}
