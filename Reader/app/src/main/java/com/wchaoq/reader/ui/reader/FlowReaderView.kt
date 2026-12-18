@@ -569,8 +569,10 @@ private fun ContinuousReader(
     // Keep position callbacks suppressed until the LazyColumn has actually reached a
     // requested destination. scrollToItem() and snapshotFlow collectors are independent
     // coroutines; without this gate an old visible item can overwrite a TOC destination.
-    var pendingPageCallbackItem by remember { mutableStateOf<Int?>(null) }
-    var pendingSampleCallbackItem by remember { mutableStateOf<Int?>(null) }
+    // Pair each pending destination with its request generation. A cancelled or superseded
+    // scroll must never leave a stale item gate that suppresses all future position samples.
+    var pendingPageCallbackItem by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+    var pendingSampleCallbackItem by remember { mutableStateOf<Pair<Long, Int>?>(null) }
 
     // Resolve only the item requested by LazyColumn. Avoid a second FlowEntry for every block.
     fun entryAt(index: Int): FlowEntry? {
@@ -590,8 +592,8 @@ private fun ContinuousReader(
                 // Always issue the scroll: equal item indices can still have stale offsets,
                 // and a new generation must replay a repeated same-target request.
                 val needsItemChange = listState.firstVisibleItemIndex != itemIndex
-                pendingPageCallbackItem = itemIndex.takeIf { needsItemChange }
-                pendingSampleCallbackItem = itemIndex.takeIf { needsItemChange }
+                pendingPageCallbackItem = itemIndex.takeIf { needsItemChange }?.let { targetGeneration to it }
+                pendingSampleCallbackItem = itemIndex.takeIf { needsItemChange }?.let { targetGeneration to it }
                 listState.scrollToItem(itemIndex)
                 if (targetScrollFraction > 0f) {
                     withFrameNanos { }
@@ -600,20 +602,26 @@ private fun ContinuousReader(
                 }
             }
         } finally {
+            // Clear only this request's gates. A newer request may already own the callbacks.
+            if (pendingPageCallbackItem?.first == targetGeneration) pendingPageCallbackItem = null
+            if (pendingSampleCallbackItem?.first == targetGeneration) pendingSampleCallbackItem = null
+            restoreOffsetReady = true
             // The owner validates this generation before clearing the request.
             onTargetConsumed(targetGeneration)
         }
-        restoreOffsetReady = true
     }
 
     LaunchedEffect(listState, blocks, carryCount) {
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
             val pending = pendingPageCallbackItem
             if (pending != null) {
-                if (item != pending) return@collect
-                pendingPageCallbackItem = null
+                if (item != pending.second) return@collect
+                if (pendingPageCallbackItem == pending) pendingPageCallbackItem = null
             }
-            currentOnPageChanged((item - carryCount).coerceIn(0, last), blocks.size)
+            // Carry entries already contain full-book block indices. Never convert a
+            // LazyColumn item index into a guessed block index: the two are different spaces.
+            val blockIndex = entryAt(item)?.slice?.blockIndex ?: -1
+            if (blockIndex in blocks.indices) currentOnPageChanged(blockIndex, blocks.size)
         }
     }
 
@@ -626,8 +634,8 @@ private fun ContinuousReader(
         }.collect { (item, fraction) ->
             val pending = pendingSampleCallbackItem
             if (pending != null) {
-                if (item != pending) return@collect
-                pendingSampleCallbackItem = null
+                if (item != pending.second) return@collect
+                if (pendingSampleCallbackItem == pending) pendingSampleCallbackItem = null
             }
             val entry = entryAt(item)
             val block = entry?.let { it.blocks.getOrNull(it.slice.blockIndex) }
