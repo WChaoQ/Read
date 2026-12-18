@@ -248,17 +248,28 @@ internal fun mapTocEntriesToChapterIndices(
     entries: List<TocEntry>,
     pathToChapter: Map<String, Int>,
 ): IntArray {
-    val chapterOf = IntArray(entries.size) { -1 }
-    val descendants = ArrayDeque<Pair<Int, Int>>()
-    for (i in entries.indices.reversed()) {
-        val entry = entries[i]
-        while (descendants.lastOrNull()?.first?.let { it <= entry.level } == true) {
-            descendants.removeLast()
+    data class Frame(val index: Int, val level: Int, var firstChapter: Int)
+
+    val result = IntArray(entries.size) { -1 }
+    val stack = ArrayDeque<Frame>()
+
+    fun finishTop() {
+        val frame = stack.removeLast()
+        result[frame.index] = frame.firstChapter
+        stack.lastOrNull()?.let { parent ->
+            if (parent.firstChapter < 0 && frame.firstChapter >= 0) {
+                parent.firstChapter = frame.firstChapter
+            }
         }
-        val direct = entry.path.takeIf { it.isNotEmpty() }?.let(pathToChapter::get)
-        val chapter = direct ?: descendants.lastOrNull()?.second ?: -1
-        chapterOf[i] = chapter
-        if (chapter >= 0) descendants.addLast(entry.level to chapter)
     }
-    return chapterOf
+
+    entries.forEachIndexed { index, entry ->
+        while (stack.lastOrNull()?.level?.let { it >= entry.level } == true) {
+            finishTop()
+        }
+        val direct = entry.path.takeIf { it.isNotEmpty() }?.let(pathToChapter::get) ?: -1
+        stack.addLast(Frame(index, entry.level, direct))
+    }
+    while (stack.isNotEmpty()) finishTop()
+    return result
 }
