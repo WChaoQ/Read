@@ -89,6 +89,7 @@ fun ReaderSettingsSheet(
     onPaper: (Int) -> Unit,
     onJustify: (Boolean) -> Unit,
     onVerticalScroll: (Boolean) -> Unit = {},
+    onPageAnimation: (Int) -> Unit = {},
     importedFonts: List<String> = emptyList(),
     onCustomFont: (String) -> Unit = {},
     showLineHeight: Boolean = true,
@@ -160,6 +161,30 @@ fun ReaderSettingsSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (!settings.verticalScroll) {
+                            Text(
+                                "翻页动画",
+                                Modifier.padding(top = 14.dp, bottom = 8.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                listOf("平移", "叠层").forEachIndexed { index, label ->
+                                    SegmentedButton(
+                                        selected = settings.pageAnimation == index,
+                                        onClick = { onPageAnimation(index) },
+                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                                        label = { Text(label, fontSize = 13.sp) },
+                                    )
+                                }
+                            }
+                            Text(
+                                if (settings.pageAnimation == 0) "当前页和下一页一起滑动。" else "当前页覆盖在下一页上方，下一页保持不动。",
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 
