@@ -608,9 +608,12 @@ internal fun EpubBlockReader(
             return@BoxWithConstraints
         }
 
-        // chapterId 仅在切换章节时变化：阅读器状态随章重建并一次定位到位；
-        // 调整字号/行距不改变它，滚动位置得以保留
-        key(if (vertical) 0 else snapshot.chapterStart, vertical, blocks) {
+        // Keep the reader and its PagerState alive across chapter changes. The page
+        // snapshot is replaced atomically by rememberPages, while PagerReader's
+        // targetPage effect moves the existing pager to the matching page. Recreating
+        // HorizontalPager at every chapter edge discarded its gesture/settling state
+        // and was a major source of the visible chapter-boundary pause.
+        key(vertical, blocks) {
             // 只在章节重建时取出衔接页；调字号/行距不重算，滚动位置得以保留
             val activeBridge = remember(snapshot.chapterId) { bridgeHolder.value }
             NativeReaderView(
