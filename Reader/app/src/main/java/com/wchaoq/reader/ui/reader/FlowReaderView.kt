@@ -196,7 +196,8 @@ fun rememberPages(
             }
         }
 
-        delay(30)
+        // A cached adjacent chapter is already fully paginated; publish it immediately.
+        // The previous unconditional delay added a visible pause at every chapter edge.
         try {
             val currentPages = pageCache[start] ?: paginateRange(start, end).also { pageCache[start] = it }
             state.value = PagesState(blocks, currentPages, true, chapterId.intValue, start)
