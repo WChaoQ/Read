@@ -416,6 +416,17 @@ internal fun EpubBlockReader(
     val relayout = remember { RelayoutMemo() }
     val flipRef = remember { FlipRef() }
     val bridgeHolder = remember { BridgeHolder() }
+    var switchingMode by remember { mutableStateOf(false) }
+    var previousVertical by remember { mutableStateOf(vertical) }
+
+    // 模式变化时显示独立的小型状态窗；分页模式必须等后台分页快照完成，
+    // 且定位请求有机会执行后才撤下遮罩，避免短暂暴露旧布局/空哨兵页。
+    LaunchedEffect(vertical) {
+        if (previousVertical != vertical) {
+            previousVertical = vertical
+            switchingMode = true
+        }
+    }
 
     // topInset 是冻结后的系统栏高度，呼出/隐藏菜单时排版区域保持不变
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = topInset)) {
@@ -644,6 +655,36 @@ internal fun EpubBlockReader(
                 },
                 modifier = Modifier.fillMaxSize().padding(vertical = 10.dp),
             )
+
+            LaunchedEffect(vertical, ready, snapshotCurrent, pages, pageTarget, seek) {
+                if (!switchingMode || !ready || !snapshotCurrent || pages.isEmpty()) return@LaunchedEffect
+                // 等待同一轮组合中的锚点定位请求完成，再短暂保留提示，避免闪烁。
+                delay(220)
+                if (pageTarget == null) switchingMode = false
+            }
+
+            if (switchingMode) {
+                Box(
+                    Modifier.fillMaxSize().background(style.paper.copy(alpha = 0.38f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(style.surface)
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = style.accent,
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text("正在切换阅读方式…", color = style.foreground, fontSize = 13.sp)
+                    }
+                }
+            }
         }
     }
 }
