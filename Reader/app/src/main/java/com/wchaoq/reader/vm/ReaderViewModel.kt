@@ -288,6 +288,7 @@ class ReaderViewModel(
         val start = chapterStarts[target]
         val end = chapterEnds[target]
         val localCount = end - start
+        prefetchChapterWindow(target)
         val locatedLocal = anchorId?.let { id ->
             combinedBlocks.subList(start, end).indexOfFirst { it.anchor == id }
         } ?: -1
