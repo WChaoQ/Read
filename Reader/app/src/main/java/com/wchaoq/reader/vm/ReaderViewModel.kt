@@ -34,27 +34,6 @@ import kotlin.math.abs
  * 而整段跳过写盘，下次打开便回到更早的位置。这里改为结构化逐项比较，
  * 章内页号与锚点任一变化都要落盘，只有完全相同才跳过。
  */
-/** Maps a global stream block to the chapter whose range contains it. */
-internal fun resolveChapterIndexForBlock(
-    chapterStarts: List<Int>,
-    blockIndex: Int,
-): Int {
-    if (blockIndex < 0 || chapterStarts.isEmpty()) return -1
-    var low = 0
-    var high = chapterStarts.lastIndex
-    var candidate = -1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        if (chapterStarts[mid] <= blockIndex) {
-            candidate = mid
-            low = mid + 1
-        } else {
-            high = mid - 1
-        }
-    }
-    return candidate
-}
-
 private data class ProgressKey(
     val progress: Float,
     val chapterIndex: Int,
