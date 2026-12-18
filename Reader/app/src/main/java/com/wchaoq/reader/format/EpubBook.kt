@@ -162,23 +162,7 @@ class EpubBook private constructor(
         if (entries.isEmpty()) return emptyList()
         val pathToChapter = HashMap<String, Int>()
         chapters.forEachIndexed { i, c -> pathToChapter.putIfAbsent(c.path, i) }
-        val size = entries.size
-        val chapterOf = IntArray(size) { -1 }
-        for (i in size - 1 downTo 0) {
-            val e = entries[i]
-            val direct = if (e.path.isNotEmpty()) pathToChapter[e.path] else null
-            if (direct != null) {
-                chapterOf[i] = direct
-            } else {
-                for (j in i + 1 until size) {
-                    if (entries[j].level <= e.level) break
-                    if (chapterOf[j] >= 0) {
-                        chapterOf[i] = chapterOf[j]
-                        break
-                    }
-                }
-            }
-        }
+        val chapterOf = mapTocEntriesToChapterIndices(entries, pathToChapter)
         val items = entries.mapIndexed { i, e ->
             TocItem(
                 title = e.title,
