@@ -630,10 +630,16 @@ internal fun EpubBlockReader(
                 },
                 onPageChanged = { page, total ->
                     memo.index = page
-                    val positionBlock = if (vertical) page else {
-                        pages.getOrNull(page)?.slices?.firstOrNull()?.blockIndex ?: -1
+                    // A continuous-list seek keeps the existing LazyColumn alive. Its
+                    // initial snapshot can still report the old visible item after a TOC
+                    // selection; do not let that stale callback roll the ViewModel back
+                    // to the previous chapter while the requested scroll is in flight.
+                    if (seek == null && pageTarget == null && !switchingMode) {
+                        val positionBlock = if (vertical) page else {
+                            pages.getOrNull(page)?.slices?.firstOrNull()?.blockIndex ?: -1
+                        }
+                        if (positionBlock >= 0) onPosition(positionBlock, total)
                     }
-                    if (positionBlock >= 0) onPosition(positionBlock, total)
                 },
                 onScrollSample = { b, o, f ->
                     // 定位进行中不上报：此时列表还停在旧索引，用新分页算出的锚点是错的，
