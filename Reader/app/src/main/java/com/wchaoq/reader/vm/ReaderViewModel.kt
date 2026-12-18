@@ -105,6 +105,10 @@ class ReaderViewModel(
     private var chapterEnds: List<Int> = emptyList()
     var chapterStartBlockIndices: Set<Int> = emptySet()
         private set
+
+    /** Current chapter range in the shared full-book block coordinate system (end exclusive). */
+    val activeChapterStartBlock: Int get() = chapterStarts.getOrNull(state.chapterIndex) ?: 0
+    val activeChapterEndBlock: Int get() = chapterEnds.getOrNull(state.chapterIndex) ?: combinedBlocks.size
     private var pendingRestoreChapter: Int = -1
     private var pendingRestoreRatio: Float = 0f
     private var pendingRestoreAnchorBlock: Int = -1
