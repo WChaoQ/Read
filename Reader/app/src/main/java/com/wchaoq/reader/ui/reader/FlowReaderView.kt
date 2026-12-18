@@ -308,12 +308,13 @@ fun NativeReaderView(
         label = "readerModeTransition",
     )
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+        // 模式切换的位移动画不能作为常驻 Modifier：旧实现以 renderVertical
+        // 作为动画目标，连续滚动模式最终停在 -20dp，导致正文整体向左偏移。
+        // 这里仅保留淡入过渡，布局本身始终使用原始宽度与居中约束。
         val readerModifier = modifier
             .nestedScroll(handler)
             .graphicsLayer {
-                alpha = 0.88f + 0.12f * modeProgress
-                translationX = (if (renderVertical) -1f else 1f) *
-                    (1f - modeProgress) * 20.dp.toPx()
+                alpha = 0.92f + 0.08f * modeProgress
             }
         if (renderVertical) {
             ContinuousReader(
