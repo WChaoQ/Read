@@ -449,7 +449,7 @@ internal fun ReaderCoordinator(
                 modifier = Modifier.fillMaxSize().padding(vertical = 10.dp),
             )
 
-            LaunchedEffect(vertical, ready, snapshotCurrent, pages, pagesReady, pageTarget, seek, switchSeekPending) {
+            LaunchedEffect(vertical, ready, snapshotCurrent, pages, pagesReady, pageTarget, seek, switchSeekPending, switchingMode) {
                 // 不允许把连续模式遗留的空哨兵页当作分页完成；同时确认本次 seek 已消费。
                 if (!switchingMode || !ready || !snapshotCurrent || pages.isEmpty() || !pagesReady || switchSeekPending) return@LaunchedEffect
                 // 只在目标引擎就绪并完成定位后释放采样冻结，不再显示遮罩或强制等待。
