@@ -339,6 +339,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
             onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
             onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
             onVerticalScroll = { v -> vm.updateSetting { it.setVerticalScroll(v) } },
+            onPageAnimation = { v -> vm.updateSetting { it.setPageAnimation(v) } },
             importedFonts = importedFonts,
             onCustomFont = onCustomFont,
         )
@@ -520,6 +521,9 @@ internal fun EpubBlockReader(
         // 也必须重新触发定位，否则 seek 会被漏掉（旧实现在这里丢过位置）。
         LaunchedEffect(seek, ready, pages, snapshot.chapterId) {
             if (!ready || !snapshotCurrent || pages.isEmpty()) return@LaunchedEffect
+            // 切到分页模式时空哨兵页只是后台排版期间的过渡状态；
+            // 不消费定位请求，等真实分页到达后再按内容锚点定位。
+            if (!vertical && pages.none { it.slices.isNotEmpty() }) return@LaunchedEffect
             val target = seek ?: return@LaunchedEffect
             onSeekConsumed()
             // 向后续翻时衔接页已把列表停在切章前的画面，不能再跳到新章第 0 页
@@ -543,7 +547,7 @@ internal fun EpubBlockReader(
             when {
                 target != null -> {
                     val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
-                    if (vertical) {
+                    if (vertical || pages.none { it.slices.isNotEmpty() }) {
                         target.anchorBlock.takeIf { it in blocks.indices }
                             ?: resolveContinuousTargetBlock(blocks.size, target.ratio)
                     } else {
@@ -595,7 +599,10 @@ internal fun EpubBlockReader(
                 },
                 onPageChanged = { page, total ->
                     memo.index = page
-                    onPosition(page, total)
+                    val positionBlock = if (vertical) page else {
+                        pages.getOrNull(page)?.slices?.firstOrNull()?.blockIndex ?: -1
+                    }
+                    if (positionBlock >= 0) onPosition(positionBlock, total)
                 },
                 onScrollSample = { b, o, f ->
                     // 定位进行中不上报：此时列表还停在旧索引，用新分页算出的锚点是错的，
@@ -623,6 +630,7 @@ internal fun EpubBlockReader(
                 },
                 imageLoader = imageLoader,
                 vertical = vertical,
+                pageAnimation = settings.pageAnimation,
                 ready = ready,
                 hasPrev = hasPrev,
                 hasNext = hasNext,
