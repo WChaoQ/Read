@@ -418,7 +418,11 @@ internal fun EpubBlockReader(
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = topInset)) {
         val widthPx = (constraints.maxWidth - marginPx * 2).coerceAtLeast(1)
         val heightPx = (constraints.maxHeight - vPad * 2 - with(density) { 2.dp.roundToPx() }).coerceAtLeast(1)
-        val snapshot by rememberPages(blocks, style, widthPx, heightPx, enabled = !vertical)
+        val snapshot by rememberPages(
+            blocks, style, widthPx, heightPx,
+            enabled = !vertical,
+            chapterStartIndices = chapterStartIndices,
+        )
         val pages = snapshot.pages
         // 渲染始终使用快照自带的块，与页一一对应，切章时不会出现「新块 + 旧页」残留帧
         val shownBlocks = snapshot.blocks
