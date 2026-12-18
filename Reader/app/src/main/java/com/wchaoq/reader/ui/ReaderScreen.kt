@@ -1,6 +1,7 @@
 package com.wchaoq.reader.ui
 
 import android.app.Activity
+import android.os.SystemClock
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
@@ -231,7 +232,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
                     blocks = vm.doc.blocks,
                     chapterStartIndices = vm.chapterStartBlockIndices,
                     style = style,
-                    vertical = true,
+                    vertical = settings.verticalScroll,
                     seek = vm.seekRequest,
                     anchor = vm.anchorRequest,
                     onSeekConsumed = onSeekConsumed,
@@ -338,6 +339,14 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
             onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
             onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
             onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
+            onVerticalScroll = { v ->
+                if (v != settings.verticalScroll) {
+                    // 先关闭设置面板，再切换布局；阅读器中的切换遮罩立即接管视觉反馈。
+                    showSettings = false
+                    vm.prepareModeSwitch()
+                    vm.updateSetting { it.setVerticalScroll(v) }
+                }
+            },
             importedFonts = importedFonts,
             onCustomFont = onCustomFont,
         )
@@ -412,12 +421,29 @@ internal fun EpubBlockReader(
     val relayout = remember { RelayoutMemo() }
     val flipRef = remember { FlipRef() }
     val bridgeHolder = remember { BridgeHolder() }
+    var switchingMode by remember { mutableStateOf(false) }
+    var previousVertical by remember { mutableStateOf(vertical) }
+    var switchStartedAt by remember { mutableStateOf(0L) }
+
+    // 模式变化时显示独立的小型状态窗；分页模式必须等后台分页快照完成，
+    // 且定位请求有机会执行后才撤下遮罩，避免短暂暴露旧布局/空哨兵页。
+    LaunchedEffect(vertical) {
+        if (previousVertical != vertical) {
+            previousVertical = vertical
+            switchStartedAt = SystemClock.elapsedRealtime()
+            switchingMode = true
+        }
+    }
 
     // topInset 是冻结后的系统栏高度，呼出/隐藏菜单时排版区域保持不变
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = topInset)) {
         val widthPx = (constraints.maxWidth - marginPx * 2).coerceAtLeast(1)
         val heightPx = (constraints.maxHeight - vPad * 2 - with(density) { 2.dp.roundToPx() }).coerceAtLeast(1)
-        val snapshot by rememberPages(blocks, style, widthPx, heightPx, enabled = !vertical)
+        val snapshot by rememberPages(
+            blocks, style, widthPx, heightPx,
+            enabled = !vertical,
+            chapterStartIndices = chapterStartIndices,
+        )
         val pages = snapshot.pages
         // 渲染始终使用快照自带的块，与页一一对应，切章时不会出现「新块 + 旧页」残留帧
         val shownBlocks = snapshot.blocks
@@ -444,9 +470,19 @@ internal fun EpubBlockReader(
             ) {
                 // 同一章内分页结果被替换 = 字号 / 行距 / 边距等样式改变。
                 // 用重排前记录的内容锚点找回同一行，并原样还原页内比例。
-                val relocated = relocateOnRelayout(
-                    pages, relayout.blockIndex, relayout.offset, relayout.fraction
-                )
+                val relocated = if (vertical) {
+                    // 切回连续模式：offset 是切换前记录的块内字符位置，
+                    // 将它换算成 LazyColumn item 的归一化偏移，避免总回到段落开头。
+                    val textLength = blocks.getOrNull(relayout.blockIndex)?.text?.length ?: 0
+                    val fraction = if (textLength > 0) {
+                        relayout.offset.toFloat() / textLength.toFloat()
+                    } else {
+                        relayout.fraction
+                    }
+                    relayout.blockIndex to fraction.coerceIn(0f, 0.98f)
+                } else {
+                    relocateOnRelayout(pages, relayout.blockIndex, relayout.offset, relayout.fraction)
+                }
                 if (relocated != null) {
                     relayout.suppress = true
                     relayout.targetPage = relocated.first
@@ -505,6 +541,9 @@ internal fun EpubBlockReader(
         // 也必须重新触发定位，否则 seek 会被漏掉（旧实现在这里丢过位置）。
         LaunchedEffect(seek, ready, pages, snapshot.chapterId) {
             if (!ready || !snapshotCurrent || pages.isEmpty()) return@LaunchedEffect
+            // 切到分页模式时空哨兵页只是后台排版期间的过渡状态；
+            // 不消费定位请求，等真实分页到达后再按内容锚点定位。
+            if (!vertical && pages.none { it.slices.isNotEmpty() }) return@LaunchedEffect
             val target = seek ?: return@LaunchedEffect
             onSeekConsumed()
             // 向后续翻时衔接页已把列表停在切章前的画面，不能再跳到新章第 0 页
@@ -528,7 +567,7 @@ internal fun EpubBlockReader(
             when {
                 target != null -> {
                     val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
-                    if (vertical) {
+                    if (vertical || pages.none { it.slices.isNotEmpty() }) {
                         target.anchorBlock.takeIf { it in blocks.indices }
                             ?: resolveContinuousTargetBlock(blocks.size, target.ratio)
                     } else {
@@ -580,7 +619,10 @@ internal fun EpubBlockReader(
                 },
                 onPageChanged = { page, total ->
                     memo.index = page
-                    onPosition(page, total)
+                    val positionBlock = if (vertical) page else {
+                        pages.getOrNull(page)?.slices?.firstOrNull()?.blockIndex ?: -1
+                    }
+                    if (positionBlock >= 0) onPosition(positionBlock, total)
                 },
                 onScrollSample = { b, o, f ->
                     // 定位进行中不上报：此时列表还停在旧索引，用新分页算出的锚点是错的，
@@ -620,6 +662,40 @@ internal fun EpubBlockReader(
                 },
                 modifier = Modifier.fillMaxSize().padding(vertical = 10.dp),
             )
+
+            LaunchedEffect(vertical, ready, snapshotCurrent, pages, pageTarget, seek) {
+                if (!switchingMode || !ready || !snapshotCurrent || pages.isEmpty()) return@LaunchedEffect
+                // 从用户点击时开始计时：即使重排很快，也至少展示 1.5 秒；
+                // 若分页/定位更慢，则等真实结果就绪且定位请求消费后再结束。
+                while (pageTarget != null) delay(16)
+                val elapsed = SystemClock.elapsedRealtime() - switchStartedAt
+                val remaining = (1_500L - elapsed).coerceAtLeast(0L)
+                if (remaining > 0L) delay(remaining)
+                if (ready && snapshotCurrent && pageTarget == null) switchingMode = false
+            }
+
+            if (switchingMode) {
+                Box(
+                    Modifier.fillMaxSize().background(style.surface.copy(alpha = 0.38f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(style.surface)
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = style.accent,
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text("正在切换阅读方式…", color = style.ink, fontSize = 13.sp)
+                    }
+                }
+            }
         }
     }
 }

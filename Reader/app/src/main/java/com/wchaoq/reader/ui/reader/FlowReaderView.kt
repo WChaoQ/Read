@@ -34,6 +34,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -51,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -128,6 +132,7 @@ fun rememberPages(
     widthPx: Int,
     heightPx: Int,
     enabled: Boolean = true,
+    chapterStartIndices: Set<Int> = emptySet(),
 ): State<PagesState> {
     val density = LocalDensity.current
     val resolver = LocalFontFamilyResolver.current
@@ -144,7 +149,7 @@ fun rememberPages(
     // 只在章节（blocks 身份）变化时递增；样式变化不递增
     LaunchedEffect(blocks) { chapterId.intValue += 1 }
 
-    LaunchedEffect(blocks, style, widthPx, heightPx, enabled) {
+    LaunchedEffect(blocks, style, widthPx, heightPx, enabled, chapterStartIndices) {
         if (!enabled) {
             // Continuous mode renders source blocks directly in LazyColumn. A single sentinel
             // keeps the shared reader contract non-empty without allocating Page/Slice per block.
@@ -162,6 +167,7 @@ fun rememberPages(
                 paginateMutex.withLock {
                     Paginator(measurer).paginate(
                         blocks, style, density, widthPx, heightPx,
+                        chapterStartIndices = chapterStartIndices,
                         cancelled = { !coroutineContext.isActive },
                     )
                 }
@@ -223,9 +229,15 @@ fun NativeReaderView(
         return
     }
 
+    // 切换到左右模式后，分页快照可能还在后台生成。此时先继续显示连续列表，
+    // 避免把空哨兵页短暂绘制成整屏空白；分页完成后再无缝切到 Pager。
+    val waitingForPages = !vertical && blocks.isNotEmpty() &&
+        pages.size == 1 && pages.firstOrNull()?.slices.isNullOrEmpty()
+    val renderVertical = vertical || waitingForPages
+
     // 章间续翻检测：接收列表/翻页器在边界处「吃不掉」的剩余位移与剩余速度
     val density = LocalDensity.current
-    val handler = remember(vertical) { ChapterFlipHandler(vertical) }
+    val handler = remember(renderVertical) { ChapterFlipHandler(renderVertical) }
     // 列表状态提升到此：续翻触发的同一帧即可读到精确的滚动偏移，
     // 供上层构造衔接页；切章后阅读器随 chapterId 重建，此时按该偏移初始化。
     val last = pages.lastIndex.coerceAtLeast(0)
@@ -234,7 +246,7 @@ fun NativeReaderView(
     val itemHeightPx = pageHeightPx + with(density) { 23.dp.toPx() }.roundToInt()
     // ContinuousReader has exactly one LazyColumn item per source block.
     // Never derive its index by summing slices from a paginated snapshot.
-    val initialListIndex = if (vertical) {
+    val initialListIndex = if (renderVertical) {
         initialPage.coerceIn(0, blocks.lastIndex.coerceAtLeast(0))
     } else 0
     val listState = rememberLazyListState(
@@ -245,8 +257,8 @@ fun NativeReaderView(
     handler.dragThreshold = with(density) { 52.dp.toPx() }
     handler.flingThreshold = with(density) { 620.dp.toPx() }
     // 连续模式是一条贯通全书的 LazyColumn，不存在章节边界翻页事件。
-    handler.canBackward = !vertical && ready && hasPrev
-    handler.canForward = !vertical && ready && hasNext
+    handler.canBackward = !renderVertical && ready && hasPrev
+    handler.canForward = !renderVertical && ready && hasNext
 
     // 触发续翻时截取旧章当前可见位置之后的剩余块，连同滚动偏移交给新章列表。
     fun captureBridge(): ChapterBridge? {
@@ -288,9 +300,23 @@ fun NativeReaderView(
     // 切章后清零累计并进入冷却，避免同一次手势连续跳两章
     LaunchedEffect(blocks) { handler.reset() }
 
+    // 阅读方式切换使用轻微位移 + 淡入；这与翻页手势动画无关，
+    // 只在上下滚动布局和左右分页布局之间切换时播放。
+    val modeProgress by animateFloatAsState(
+        targetValue = if (renderVertical) 0f else 1f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "readerModeTransition",
+    )
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-        val readerModifier = modifier.nestedScroll(handler)
-        if (vertical) {
+        // 模式切换的位移动画不能作为常驻 Modifier：旧实现以 renderVertical
+        // 作为动画目标，连续滚动模式最终停在 -20dp，导致正文整体向左偏移。
+        // 这里仅保留淡入过渡，布局本身始终使用原始宽度与居中约束。
+        val readerModifier = modifier
+            .nestedScroll(handler)
+            .graphicsLayer {
+                alpha = 0.92f + 0.08f * modeProgress
+            }
+        if (renderVertical) {
             ContinuousReader(
                 blocks = blocks,
                 chapterStartIndices = chapterStartIndices,
@@ -420,8 +446,12 @@ private fun PagerReader(
         snapshotFlow { pagerState.currentPage }.collect { idx ->
             val page = idx.coerceIn(0, last)
             val a = pages.getOrNull(page)?.slices?.firstOrNull()
-            // 翻页模式页内无滚动，比例恒为 0；锚点仍要上报，供退出时精确落盘
-            onScrollSample(a?.blockIndex ?: -1, a?.start ?: 0, 0f)
+            // 首次从连续滚动切换时，分页任务尚未完成，暂时展示的是空哨兵页。
+            // 不能把这个空页的 -1 锚点写回去，否则会覆盖刚捕获的滚动位置。
+            if (a != null) {
+                // 翻页模式页内无滚动，比例恒为 0；锚点仍要上报，供退出时精确落盘
+                onScrollSample(a.blockIndex, a.start, 0f)
+            }
             onPageChanged(page, pages.size)
         }
     }
@@ -434,6 +464,7 @@ private fun PagerReader(
     ) { index ->
         val page = pages.getOrNull(index)
         if (page != null) {
+            val pageOffset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
             ReaderPage(
                 page = page,
                 blocks = blocks,
@@ -444,6 +475,7 @@ private fun PagerReader(
                 imageLoader = imageLoader,
                 onTap = { x, y -> onTap(x, y) },
                 edgeLine = true,
+                modifier = Modifier,
             )
         }
     }
@@ -526,7 +558,16 @@ private fun ContinuousReader(
             item to fraction
         }.collect { (item, fraction) ->
             val entry = entryAt(item)
-            onScrollSample(entry?.slice?.blockIndex ?: -1, entry?.slice?.start ?: 0, fraction)
+            val block = entry?.let { it.blocks.getOrNull(it.slice.blockIndex) }
+            // LazyColumn 的 itemFraction 是块内垂直位置的稳定近似。
+            // 将其映射到字符偏移，供切换到分页模式时定位到同一段落的相近位置。
+            val displayLength = if (block != null) style.display(block, false).length else 0
+            val characterOffset = if (displayLength > 0) {
+                (displayLength * fraction).toInt().coerceIn(0, (displayLength - 1).coerceAtLeast(0))
+            } else {
+                entry?.slice?.start ?: 0
+            }
+            onScrollSample(entry?.slice?.blockIndex ?: -1, characterOffset, fraction)
         }
     }
 
@@ -642,10 +683,11 @@ private fun ReaderPage(
     imageLoader: (String, Int) -> Bitmap?,
     onTap: (Float, Float) -> Unit,
     edgeLine: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .clipToBounds()
             .drawBehind {

@@ -449,6 +449,26 @@ class ReaderViewModel(
         )
     }
 
+
+    /**
+     * 模式切换前把实时滚动锚点转成一次定位请求。
+     * 这样 LazyColumn 被 Pager 替换时不会把新模式的初始页误设为封面。
+     */
+    fun prepareModeSwitch() {
+        val chapter = state.chapterIndex
+        val start = chapterStarts.getOrNull(chapter) ?: return
+        val end = chapterEnds.getOrNull(chapter) ?: return
+        val local = lastAnchorBlock.takeIf { it in 0 until (end - start) }
+            ?: ((end - start - 1).coerceAtLeast(0) * lastChapterRatio).toInt()
+        val global = start + local
+        seekRequest = SeekTarget(
+            ratio = lastChapterRatio,
+            anchorBlock = global,
+            anchorOffset = lastAnchorOffset,
+            scrollFraction = lastScrollFraction,
+        )
+    }
+
     fun updateSetting(block: suspend (SettingsRepository) -> Unit) {
         viewModelScope.launch { block(settingsRepo) }
     }

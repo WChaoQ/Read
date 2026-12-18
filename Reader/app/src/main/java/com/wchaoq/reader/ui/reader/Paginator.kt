@@ -25,6 +25,8 @@ class Paginator(private val measurer: TextMeasurer) {
         density: Density,
         pageWidth: Int,
         pageHeight: Int,
+        /** 章节起始块必须从新页开始，不能与上一章末尾内容拼在同一页。 */
+        chapterStartIndices: Set<Int> = emptySet(),
         /** 协作式取消：调用方协程被取消时分页尽快退出，避免与新分页并发跑在同一 TextMeasurer 上。 */
         cancelled: () -> Boolean = { false },
         /** 每排好 BATCH 页回调一次，用于「边排边显示」，长文打开即可先读前几页。 */
@@ -48,6 +50,8 @@ class Paginator(private val measurer: TextMeasurer) {
 
         for (i in blocks.indices) {
             if (cancelled()) return pages
+            // 章节边界是硬分页边界：即使上一章末页还有空白，也不允许下一章接排。
+            if (i in chapterStartIndices && slices.isNotEmpty()) flushPage()
             val block = blocks[i]
             val before = with(density) { style.spaceBefore(block).toPx() }
 
