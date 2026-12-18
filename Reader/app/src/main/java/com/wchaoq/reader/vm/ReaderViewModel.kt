@@ -76,6 +76,7 @@ data class SeekTarget(
 )
 
 class ReaderViewModel(
+
     private val repo: LibraryRepository,
     private val settingsRepo: SettingsRepository,
     private val bookId: String,
@@ -403,7 +404,19 @@ class ReaderViewModel(
         // Conversion to the legacy chapter-local persisted field happens only at the storage edge.
         lastPosition = ReaderPosition(block, offset, fraction).normalized()
         val chapter = readerDocument.chapterIndexForBlock(block)
-        if (chapter >= 0 && chapter != prefetchedChapter) prefetchChapterWindow(chapter)
+        if (chapter >= 0) {
+            // Start loading the next chapter before the LazyColumn reaches its first
+            // item. Triggering prefetch only after the chapter boundary is crossed is
+            // too late: ChapterBlockList.get() is synchronous and a cache miss there
+            // would decompress/parse XHTML on the UI thread during item composition.
+            val chapterStart = chapterStarts[chapter]
+            val chapterEnd = chapterEnds[chapter]
+            val prefetchTarget = if (
+                chapter + 1 < chapterStarts.size &&
+                block >= (chapterEnd - PREFETCH_AHEAD_BLOCKS).coerceAtLeast(chapterStart)
+            ) chapter + 1 else chapter
+            if (prefetchTarget != prefetchedChapter) prefetchChapterWindow(prefetchTarget)
+        }
     }
 
     fun seekTo(ratio: Float, animated: Boolean = true) {
@@ -429,6 +442,10 @@ class ReaderViewModel(
      * Keep a three-chapter working set around the reading position. Parsing runs on IO;
      * EpubBook's access-ordered LRU evicts chapters as the window moves.
      */
+    private companion object {
+        const val PREFETCH_AHEAD_BLOCKS = 8
+    }
+
     private fun prefetchChapterWindow(center: Int) {
         val book = epub ?: return
         if (center !in book.chapters.indices || center == prefetchedChapter) return
