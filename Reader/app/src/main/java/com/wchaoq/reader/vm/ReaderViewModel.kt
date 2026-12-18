@@ -103,16 +103,16 @@ class ReaderViewModel(
         private set
 
     private var epub: EpubBook? = null
-    /** 全书按 spine 顺序拼接后的唯一滚动内容流；章节边界不再替换 LazyColumn。 */
-    private var combinedBlocks: List<com.wchaoq.reader.format.Block> = emptyList()
-    private var chapterStarts: List<Int> = emptyList()
-    private var chapterEnds: List<Int> = emptyList()
-    var chapterStartBlockIndices: Set<Int> = emptySet()
-        private set
+    /** 全书内容与章节边界作为一个不可拆分的文档快照发布，所有引擎共用全书 block 坐标。 */
+    private var readerDocument: ReaderDocument = ReaderDocument.Empty
+    private val combinedBlocks get() = readerDocument.blocks
+    private val chapterStarts get() = readerDocument.chapterStarts
+    private val chapterEnds get() = readerDocument.chapterEnds
+    val chapterStartBlockIndices: Set<Int> get() = readerDocument.chapterStartIndices
 
     /** Current chapter range in the shared full-book block coordinate system (end exclusive). */
-    val activeChapterStartBlock: Int get() = chapterStarts.getOrNull(state.chapterIndex) ?: 0
-    val activeChapterEndBlock: Int get() = chapterEnds.getOrNull(state.chapterIndex) ?: combinedBlocks.size
+    val activeChapterStartBlock: Int get() = readerDocument.chapterStart(state.chapterIndex)
+    val activeChapterEndBlock: Int get() = readerDocument.chapterEnd(state.chapterIndex)
     private var pendingRestoreChapter: Int = -1
     private var pendingRestoreRatio: Float = 0f
     private var pendingRestoreAnchorBlock: Int = -1
@@ -214,10 +214,13 @@ class ReaderViewModel(
         }
         // ArrayList 后续不再修改，直接作为只读 List 使用，避免 all.toList() 再复制
         // 全书所有 Block 的引用数组（长篇书籍可节省一整份 O(块数) 指针数组）。
-        combinedBlocks = all
-        chapterStarts = starts
-        chapterEnds = ends
-        chapterStartBlockIndices = starts.drop(1).filter { it > 0 && it < all.size }.toSet()
+        // Publish content and chapter coordinates atomically. A renderer can never observe
+        // new blocks paired with old chapter ranges during a chapter/document replacement.
+        readerDocument = ReaderDocument(
+            blocks = all,
+            chapterStarts = starts,
+            chapterEnds = ends,
+        )
 
         val fallback = bookFile.chapters.mapIndexed { index, chapter ->
             TocItem(title = chapter.title, level = 0, anchor = "ch$index", chapterIndex = index)
@@ -524,10 +527,7 @@ class ReaderViewModel(
         epub = null
 
         doc = RichDoc()
-        combinedBlocks = emptyList()
-        chapterStarts = emptyList()
-        chapterEnds = emptyList()
-        chapterStartBlockIndices = emptySet()
+        readerDocument = ReaderDocument.Empty
         seekRequest = null
         anchorRequest = null
         pendingRestoreChapter = -1
