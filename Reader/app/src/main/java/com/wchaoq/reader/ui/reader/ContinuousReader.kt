@@ -221,8 +221,7 @@ internal fun ContinuousReader(
                     textCoordinates.isAttached && viewport.isAttached
                 ) {
                     val cursorTop = textLayout.getCursorRect(localOffset).top
-                    val cursorInRoot = textCoordinates.localToRoot(Offset(0f, cursorTop))
-                    viewport.rootToLocal(cursorInRoot).y.roundToInt().coerceAtLeast(0)
+                    viewport.localPositionOf(textCoordinates, Offset(0f, cursorTop)).y.roundToInt().coerceAtLeast(0)
                 } else null
                 if (exactOffset != null) {
                     listState.scrollToItem(itemIndex, exactOffset)
