@@ -346,7 +346,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
                 if (v != settings.verticalScroll) {
                     // 先关闭设置面板，再切换布局；阅读器中的切换遮罩立即接管视觉反馈。
                     showSettings = false
-                    vm.prepareModeSwitch()
+                    vm.prepareModeSwitch(targetVertical = v)
                     vm.updateSetting { it.setVerticalScroll(v) }
                 }
             },
@@ -556,11 +556,14 @@ internal fun EpubBlockReader(
         // 优先用持久化的内容锚点（与本次分页页数无关），失效时才回退到页比例。
         // key 用 pages 引用而不是 pages.size：新分页的页数恰好与旧版相同时
         // 也必须重新触发定位，否则 seek 会被漏掉（旧实现在这里丢过位置）。
-        LaunchedEffect(seek, ready, pages, snapshot.chapterId, pagesReady) {
+        LaunchedEffect(seek, vertical, ready, pages, snapshot.chapterId, pagesReady) {
             if (!ready || !snapshotCurrent || pages.isEmpty() || !pagesReady) return@LaunchedEffect
             // 切到分页模式时空哨兵页只是后台排版期间的过渡状态；
             // 不消费定位请求，等真实分页到达后再按内容锚点定位。
             val target = seek ?: return@LaunchedEffect
+            // The old layout remains mounted briefly while the settings flow emits.
+            // Do not let it consume a seek intended for the destination engine.
+            if (target.targetVertical != null && target.targetVertical != vertical) return@LaunchedEffect
             // 续翻衔接页只应跳过普通的边界恢复；目录等显式跳转必须覆盖它。
             if (bridgeHolder.value != null && target.ratio <= 0.001f && !target.force) {
                 onSeekConsumed()
