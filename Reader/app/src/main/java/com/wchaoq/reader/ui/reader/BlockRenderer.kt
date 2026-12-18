@@ -142,12 +142,14 @@ internal fun BlockView(
                     if (rawSvg != null) decodeInlineSvg(rawSvg, targetWidth) else imageLoader(path, targetWidth)
                 }
             }
-            val fallbackHeight = if (continuousMode) {
-                (targetWidth.coerceAtLeast(1) * block.imageRatio.coerceIn(0.15f, 2.4f))
-                    .coerceAtMost(pageHeightPx.coerceAtLeast(1) * 2f)
-            } else {
-                Paginator.imageHeight(targetWidth.coerceAtLeast(1).toFloat(), pageHeightPx, block.imageRatio)
-            }
+            // Both continuous scrolling and horizontal paging use the same image
+            // sizing rule: preserve aspect ratio and cap height at 92% of the page.
+            // This keeps the same EPUB image visually identical when switching modes.
+            val fallbackHeight = Paginator.imageHeight(
+                targetWidth.coerceAtLeast(1).toFloat(),
+                pageHeightPx,
+                block.imageRatio,
+            )
             // Keep the measured image slot stable before and after decode. Using the
             // decoded bitmap ratio here causes every completed image to remeasure the
             // LazyColumn and shifts the scroll anchor in image-heavy chapters.
