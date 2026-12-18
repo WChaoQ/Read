@@ -395,6 +395,7 @@ internal fun ContinuousReader(
                         pageWidthPx = contentWidthPx,
                         imageLoader = imageLoader,
                         continuousMode = true,
+                        trackTextCoordinates = targetPage == blockIndex,
                         onTextLayout = { blockIndex, sliceStart, layout, coordinates ->
                             textLayouts[blockIndex] = Triple(sliceStart, layout, coordinates)
                         },

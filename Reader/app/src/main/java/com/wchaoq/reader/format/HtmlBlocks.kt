@@ -28,10 +28,14 @@ object HtmlBlocks {
     private val imageTagRe = Regex("""<image\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val attrRe = Regex("""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))""")
 
-    fun parse(html: String, baseDir: String = ""): List<Block> {
+    fun parse(
+        html: String,
+        baseDir: String = "",
+        imageRatioResolver: ((String) -> Float?)? = null,
+    ): List<Block> {
         val cleaned = preprocess(html)
         val out = mutableListOf<Block>()
-        val state = State(out, baseDir)
+        val state = State(out, baseDir, imageRatioResolver)
         forEachToken(cleaned) { state.onToken(it) }
         state.flush()
         return out.filter { b ->
@@ -253,7 +257,11 @@ object HtmlBlocks {
 
     // ------------------------------------------------------------------ 组装
 
-    private class State(val out: MutableList<Block>, val baseDir: String) {
+    private class State(
+        val out: MutableList<Block>,
+        val baseDir: String,
+        private val imageRatioResolver: ((String) -> Float?)?,
+    ) {
 
         private var kind: BlockKind? = null
         private var headingLevel = 0
@@ -541,7 +549,10 @@ object HtmlBlocks {
             val path = resolve(src ?: return)
             if (path.isEmpty()) return
             flush()
-            out += Block(BlockKind.IMAGE, imagePath = path, imageRatio = ratioOf(attrs)).withAnchor()
+            val ratio = ratioOf(attrs).takeIf { it != 0.66f }
+                ?: imageRatioResolver?.invoke(path)?.takeIf { it.isFinite() && it > 0f }
+                ?: 0.66f
+            out += Block(BlockKind.IMAGE, imagePath = path, imageRatio = ratio).withAnchor()
         }
 
         private fun resolve(src: String): String {

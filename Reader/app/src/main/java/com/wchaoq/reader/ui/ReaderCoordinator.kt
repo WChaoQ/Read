@@ -270,7 +270,8 @@ internal fun ReaderCoordinator(
             if (!ready || !snapshotCurrent || pages.isEmpty()) return@LaunchedEffect
             val key = anchor ?: return@LaunchedEffect
             onAnchorConsumed()
-            val blockIndex = blocks.indexOfFirst { it.anchor == key }
+            val blockIndex = (blocks as? com.wchaoq.reader.vm.AnchorIndexedBlocks)
+                ?.indexOfAnchor(key) ?: blocks.indexOfFirst { it.anchor == key }
             if (blockIndex < 0) return@LaunchedEffect
             val index = pages.indexOfFirst { p -> p.slices.any { it.blockIndex >= blockIndex } }
             pageTarget = if (index >= 0) index else 0

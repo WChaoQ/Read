@@ -7,10 +7,11 @@ import com.wchaoq.reader.format.Block
  * while chapter bodies are resolved through a bounded chapter cache on demand.
  */
 class ReaderDocument(
-    val blocks: List<Block>,
+    blocks: List<Block>,
     chapterStarts: List<Int>,
     chapterEnds: List<Int>,
 ) {
+    val blocks: List<Block> = if (blocks is AnchorIndexedBlocks) blocks else AnchorIndexedBlocksImpl(blocks)
     val chapterStarts: List<Int> = chapterStarts.toList()
     val chapterEnds: List<Int> = chapterEnds.toList()
 
@@ -57,6 +58,11 @@ class ReaderDocument(
 
     fun chapterRange(index: Int): IntRange = chapterStart(index) until chapterEnd(index)
 
+    fun indexOfAnchor(anchor: String, start: Int = 0, end: Int = blocks.size): Int {
+        val indexed = blocks as? AnchorIndexedBlocks ?: return -1
+        return indexed.indexOfAnchor(anchor).takeIf { it in start until end } ?: -1
+    }
+
     companion object {
         val Empty = ReaderDocument(emptyList(), emptyList(), emptyList())
     }
@@ -96,4 +102,25 @@ internal class ChapterBlockList(
         }
         throw IndexOutOfBoundsException("No chapter for block $index")
     }
+}
+
+
+/** Immutable block list with a prebuilt anchor index; lookup never scans the book on UI. */
+internal interface AnchorIndexedBlocks : List<Block> {
+    fun indexOfAnchor(anchor: String): Int
+}
+
+private class AnchorIndexedBlocksImpl(
+    private val source: List<Block>,
+) : AbstractList<Block>(), AnchorIndexedBlocks {
+    private val anchorToIndex: Map<String, Int> = buildMap {
+        source.forEachIndexed { index, block ->
+            val anchor = block.anchor
+            if (!anchor.isNullOrBlank() && !containsKey(anchor)) put(anchor, index)
+        }
+    }
+
+    override val size: Int get() = source.size
+    override fun get(index: Int): Block = source[index]
+    override fun indexOfAnchor(anchor: String): Int = anchorToIndex[anchor] ?: -1
 }

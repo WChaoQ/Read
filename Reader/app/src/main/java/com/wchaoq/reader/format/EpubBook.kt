@@ -1,6 +1,7 @@
 package com.wchaoq.reader.format
 
 import android.os.ParcelFileDescriptor
+import android.graphics.BitmapFactory
 import android.util.Xml
 import com.wchaoq.reader.data.TocItem
 import org.xmlpull.v1.XmlPullParser
@@ -220,7 +221,9 @@ class EpubBook private constructor(
                         emptyList()
                     } else {
                         // 章节预加载只解析 XHTML 文本结构，不遍历图片 ZIP 条目；图片头信息与位图均延迟到可视区域。
-                        val blocks = HtmlBlocks.parse(raw, chapter?.path?.substringBeforeLast('/', "").orEmpty())
+                        val blocks = HtmlBlocks.parse(raw, chapter?.path?.substringBeforeLast('/', "").orEmpty()) { imagePath ->
+                            imageAspectRatio(imagePath)
+                        }
                         if (closed) emptyList() else synchronized(chapterCache) {
                             if (closed) emptyList() else chapterCache[index] ?: blocks.also { chapterCache[index] = it }
                         }
@@ -229,6 +232,17 @@ class EpubBook private constructor(
             }
         }
     }
+    /** Read only an image header during chapter parsing to reserve its real aspect ratio. */
+    private fun imageAspectRatio(path: String): Float? {
+        if (closed || path.isBlank() || path.endsWith(".svg", true)) return null
+        val prefix = zipReadPrefix(path, 64 * 1024) ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(prefix, 0, prefix.size, bounds)
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        return if (width > 0 && height > 0) (height.toFloat() / width).coerceIn(0.15f, 2.4f) else null
+    }
+
     fun read(path: String): ByteArray? =
         if (closed) null else resolveName(path)?.let { zip.read(it) }
 

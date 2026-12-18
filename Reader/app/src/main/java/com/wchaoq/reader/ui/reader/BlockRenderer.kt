@@ -113,6 +113,8 @@ internal fun BlockView(
     pageWidthPx: Int,
     imageLoader: (String, Int) -> Bitmap?,
     continuousMode: Boolean = false,
+    /** Global coordinates are expensive during fling; attach only to the active seek target. */
+    trackTextCoordinates: Boolean = false,
     onTextLayout: ((Int, Int, TextLayoutResult, LayoutCoordinates?) -> Unit)? = null,
 ) {
     val continuation = slice.start > 0
@@ -223,7 +225,7 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.fillMaxWidth().onGloballyPositioned { reportTextCoordinates(it) },
+                    modifier = Modifier.fillMaxWidth().then(if (trackTextCoordinates) Modifier.onGloballyPositioned { reportTextCoordinates(it) } else Modifier),
                     onTextLayout = { reportTextLayout(it) },
                 )
             }
@@ -253,7 +255,7 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.weight(1f).onGloballyPositioned { reportTextCoordinates(it) },
+                    modifier = Modifier.weight(1f).then(if (trackTextCoordinates) Modifier.onGloballyPositioned { reportTextCoordinates(it) } else Modifier),
                     onTextLayout = { reportTextLayout(it) },
                 )
             }
@@ -282,7 +284,7 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.weight(1f).onGloballyPositioned { reportTextCoordinates(it) },
+                    modifier = Modifier.weight(1f).then(if (trackTextCoordinates) Modifier.onGloballyPositioned { reportTextCoordinates(it) } else Modifier),
                     onTextLayout = { reportTextLayout(it) },
                 )
             }
@@ -298,7 +300,7 @@ internal fun BlockView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = style.insetLeft(block), end = style.insetRight(block))
-                    .onGloballyPositioned { reportTextCoordinates(it) },
+                    .then(if (trackTextCoordinates) Modifier.onGloballyPositioned { reportTextCoordinates(it) } else Modifier),
                 onTextLayout = { reportTextLayout(it) },
             )
         }
