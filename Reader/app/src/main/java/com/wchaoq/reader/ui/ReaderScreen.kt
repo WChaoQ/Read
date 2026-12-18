@@ -424,6 +424,7 @@ internal fun EpubBlockReader(
     var pageTargetGeneration by remember { mutableStateOf(0L) }
     // 恢复位置时首个可见项已滚出的比例；只在定位请求时变化，不高频
     var targetScrollFraction by remember { mutableStateOf(0f) }
+    var targetScrollCharacterOffset by remember { mutableStateOf(0) }
     val memo = remember { PageMemo() }
     val relayout = remember { RelayoutMemo() }
     val flipRef = remember { FlipRef() }
@@ -591,6 +592,7 @@ internal fun EpubBlockReader(
             } else {
                 target.scrollFraction
             }
+            targetScrollCharacterOffset = if (vertical) target.anchorOffset.coerceAtLeast(0) else 0
             pageTargetGeneration++
         }
 
@@ -649,6 +651,7 @@ internal fun EpubBlockReader(
                 marginPx = marginPx,
                 initialPage = initialPage,
                 targetScrollFraction = targetScrollFraction,
+                targetCharacterOffset = targetScrollCharacterOffset,
                 targetPage = pageTarget,
                 targetGeneration = pageTargetGeneration,
                 onTargetConsumed = { consumedGeneration ->
