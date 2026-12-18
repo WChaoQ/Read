@@ -132,7 +132,7 @@ private class RelayoutMemo {
 }
 
 @Composable
-internal fun EpubBlockReader(
+internal fun ReaderCoordinator(
     blocks: List<Block>,
     chapterStartIndices: Set<Int> = emptySet(),
     activeChapterStart: Int = 0,
