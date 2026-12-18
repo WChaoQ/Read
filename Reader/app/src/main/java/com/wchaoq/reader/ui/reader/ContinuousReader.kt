@@ -290,7 +290,7 @@ internal fun ContinuousReader(
                 // space as TextLayoutResult's glyph box, especially for tall image/table
                 // blocks and multi-paragraph content.
                 val (sliceStart, layout) = measuredLayout
-                val textOrigin = viewport.rootToLocal(textCoordinates.localToRoot(Offset.Zero))
+                val textOrigin = viewport.localPositionOf(textCoordinates, Offset.Zero)
                 val localY = (-textOrigin.y).coerceIn(0f, layout.size.height.toFloat())
                 val localOffset = layout.getOffsetForPosition(Offset(0f, localY))
                     .coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
