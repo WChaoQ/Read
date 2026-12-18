@@ -345,7 +345,7 @@ class ReaderViewModel(
         if (state.chapterIndex !in epubBook.chapters.indices || seekRequest != null) return
         pendingRestoreChapter = state.chapterIndex
         pendingRestoreRatio = lastChapterRatio
-        pendingRestoreAnchorBlock = lastAnchorBlock
+        pendingRestoreAnchorBlock = persistedAnchorBlock()
         pendingRestoreAnchorOffset = lastAnchorOffset
         pendingRestoreScrollFraction = lastScrollFraction
         openChapter(state.chapterIndex, restore = true)
