@@ -367,10 +367,12 @@ internal fun ContinuousReader(
                 if (index < carryCount) carryEntries[index].key
                 else "block:${index - carryCount}"
             },
-            contentType = { index ->
-                if (index < carryCount) carryEntries[index].kind
-                else blocks[index - carryCount].kind
-            },
+            // Do not resolve a source block from contentType: Compose may ask for
+            // item types while measuring beyond the visible window. ChapterBlockList.get()
+            // can decompress and parse an uncached EPUB chapter, so doing that here would
+            // move ZIP/XHTML work onto the UI thread before the item is even composed.
+            // All source blocks share one renderer; a stable type is sufficient.
+            contentType = { "source-block" },
         ) { index ->
             val entry = entryAt(index)
             val block = entry?.blocks?.getOrNull(entry.slice.blockIndex)
