@@ -122,9 +122,7 @@ class ReaderViewModel(
      * 精确位置的实时采样值。滚动时由 UI 高频更新，但刻意不放入 Compose State：
      * 每帧写这三个字段不会触发任何重组，写盘瞬间读取即可得到当前页内偏移。
      */
-    @Volatile private var lastAnchorBlock = -1
-    @Volatile private var lastAnchorOffset = 0
-    @Volatile private var lastScrollFraction = 0f
+    @Volatile private var lastPosition = ReaderPosition()
 
     private var loadJob: Job? = null
     private var persistJob: Job? = null
@@ -234,9 +232,11 @@ class ReaderViewModel(
             progress = book.progress,
         )
         doc = RichDoc(blocks = combinedBlocks, title = bookFile.title)
-        lastAnchorBlock = book.anchorBlock
-        lastAnchorOffset = book.anchorOffset
-        lastScrollFraction = book.scrollFraction
+        lastPosition = ReaderPosition(
+            blockIndex = book.anchorBlock,
+            characterOffset = book.anchorOffset,
+            blockFraction = book.scrollFraction,
+        ).normalized()
         pendingRestoreChapter = index
         pendingRestoreRatio = book.chapterProgress
         pendingRestoreAnchorBlock = book.anchorBlock
@@ -292,9 +292,7 @@ class ReaderViewModel(
         lastChapterRatio = ratio
         // Runtime anchors always use the full-book block coordinate system.
         // Only the persisted Book field remains chapter-local for backward compatibility.
-        lastAnchorBlock = globalAnchor
-        lastAnchorOffset = offset
-        lastScrollFraction = fraction
+        lastPosition = ReaderPosition(globalAnchor, offset, fraction).normalized()
 
         state = state.copy(
             chapterIndex = target,
@@ -356,8 +354,8 @@ class ReaderViewModel(
         pendingRestoreChapter = state.chapterIndex
         pendingRestoreRatio = lastChapterRatio
         pendingRestoreAnchorBlock = persistedAnchorBlock()
-        pendingRestoreAnchorOffset = lastAnchorOffset
-        pendingRestoreScrollFraction = lastScrollFraction
+        pendingRestoreAnchorOffset = lastPosition.characterOffset
+        pendingRestoreScrollFraction = lastPosition.blockFraction
         openChapter(state.chapterIndex, restore = true)
     }
 
@@ -392,9 +390,7 @@ class ReaderViewModel(
     fun onScrollSample(block: Int, offset: Int, fraction: Float) {
         // UI samples and all in-memory navigation use one coordinate system: full-book indices.
         // Conversion to the legacy chapter-local persisted field happens only at the storage edge.
-        lastAnchorBlock = block
-        lastAnchorOffset = offset
-        lastScrollFraction = fraction.coerceIn(0f, 1f)
+        lastPosition = ReaderPosition(block, offset, fraction).normalized()
     }
 
     fun seekTo(ratio: Float, animated: Boolean = true) {
@@ -418,7 +414,7 @@ class ReaderViewModel(
 
     /** Convert the runtime full-book anchor to the legacy chapter-local storage format. */
     private fun persistedAnchorBlock(): Int {
-        val global = lastAnchorBlock
+        val global = lastPosition.blockIndex
         if (global !in combinedBlocks.indices || chapterStarts.isEmpty()) return -1
         val chapter = resolveChapterIndexForBlock(chapterStarts, global)
         return global - chapterStarts[chapter]
@@ -426,7 +422,7 @@ class ReaderViewModel(
 
     private fun progressKey(s: ReaderState, chapterRatio: Float) = ProgressKey(
         s.progress, s.chapterIndex, chapterRatio, s.pageIndex, s.totalPages,
-        lastAnchorBlock, lastAnchorOffset,
+        lastPosition.blockIndex, lastPosition.characterOffset,
     )
 
     private fun persistSoon() {
@@ -443,7 +439,7 @@ class ReaderViewModel(
             try {
                 repo.updateProgress(
                     book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
-                    persistedAnchorBlock(), lastAnchorOffset, lastScrollFraction,
+                    persistedAnchorBlock(), lastPosition.characterOffset, lastPosition.blockFraction,
                 )
                 // 只有真正写入成功后才记为已落盘；DataStore 短暂失败时允许后续重试。
                 lastPersistedKey = key
@@ -464,7 +460,7 @@ class ReaderViewModel(
         lastPersistedKey = progressKey(snapshot, lastChapterRatio)
         repo.persistProgressNow(
             book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
-            persistedAnchorBlock(), lastAnchorOffset, lastScrollFraction,
+            persistedAnchorBlock(), lastPosition.characterOffset, lastPosition.blockFraction,
         )
     }
 
@@ -474,17 +470,36 @@ class ReaderViewModel(
      * 这样 LazyColumn 被 Pager 替换时不会把新模式的初始页误设为封面。
      */
     fun prepareModeSwitch() {
-        val chapter = state.chapterIndex
+        if (chapterStarts.isEmpty()) return
+
+        // The visible flow anchor is authoritative. ReaderState may lag behind the
+        // LazyColumn sample by one frame while the viewport crosses a chapter boundary.
+        val sampled = lastPosition.normalized()
+        val resolved = resolveChapterReadingPosition(chapterStarts, chapterEnds, sampled.blockIndex)
+        val chapter = resolved?.chapterIndex ?: state.chapterIndex
         val start = chapterStarts.getOrNull(chapter) ?: return
         val end = chapterEnds.getOrNull(chapter) ?: return
-        val global = lastAnchorBlock.takeIf { it in start until end }
-            ?: (start + ((end - start - 1).coerceAtLeast(0) * lastChapterRatio).toInt())
-        seekRequest = SeekTarget(
-            ratio = lastChapterRatio,
-            anchorBlock = global,
-            anchorOffset = lastAnchorOffset,
-            scrollFraction = lastScrollFraction,
+        val fallbackLocal = ((end - start - 1).coerceAtLeast(0) * lastChapterRatio)
+            .toInt().coerceIn(0, (end - start - 1).coerceAtLeast(0))
+        val global = sampled.blockIndex.takeIf { it in start until end } ?: (start + fallbackLocal)
+        val local = (global - start).coerceIn(0, (end - start - 1).coerceAtLeast(0))
+        val ratio = resolved?.takeIf { it.chapterIndex == chapter }?.chapterRatio
+            ?: if (end - start <= 1) 0f else local.toFloat() / (end - start - 1)
+
+        lastChapterRatio = ratio
+        state = state.copy(
+            chapterIndex = chapter,
+            pageIndex = local,
+            totalPages = (end - start).coerceAtLeast(1),
+            progress = ((chapter + ratio) / chapterStarts.size.coerceAtLeast(1)).coerceIn(0f, 1f),
         )
+        seekRequest = SeekTarget(
+            ratio = ratio,
+            anchorBlock = global,
+            anchorOffset = sampled.characterOffset,
+            scrollFraction = sampled.blockFraction,
+        )
+        persistSoon()
     }
 
     fun updateSetting(block: suspend (SettingsRepository) -> Unit) {
@@ -518,9 +533,7 @@ class ReaderViewModel(
         pendingRestoreAnchorOffset = 0
         pendingRestoreScrollFraction = 0f
         lastChapterRatio = 0f
-        lastAnchorBlock = -1
-        lastAnchorOffset = 0
-        lastScrollFraction = 0f
+        lastPosition = ReaderPosition()
         lastPersistedKey = null
         state = ReaderState(loading = false)
     }
