@@ -602,9 +602,13 @@ private fun ContinuousReader(
                 }
             }
         } finally {
-            // Clear only this request's gates. A newer request may already own the callbacks.
-            if (pendingPageCallbackItem?.first == targetGeneration) pendingPageCallbackItem = null
-            if (pendingSampleCallbackItem?.first == targetGeneration) pendingSampleCallbackItem = null
+            // On cancellation, release only this request's gates. On success, keep them
+            // until snapshotFlow observes the destination item; otherwise a queued stale
+            // pre-seek sample could slip through between scroll completion and collection.
+            if (!coroutineContext.isActive) {
+                if (pendingPageCallbackItem?.first == targetGeneration) pendingPageCallbackItem = null
+                if (pendingSampleCallbackItem?.first == targetGeneration) pendingSampleCallbackItem = null
+            }
             restoreOffsetReady = true
             // The owner validates this generation before clearing the request.
             onTargetConsumed(targetGeneration)
