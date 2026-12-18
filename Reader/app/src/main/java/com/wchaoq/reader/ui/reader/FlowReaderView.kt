@@ -65,6 +65,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -470,10 +472,11 @@ internal fun BlockView(
     pageWidthPx: Int,
     imageLoader: (String, Int) -> Bitmap?,
     continuousMode: Boolean = false,
-    onTextLayout: ((Int, Int, TextLayoutResult) -> Unit)? = null,
+    onTextLayout: ((Int, Int, TextLayoutResult, LayoutCoordinates?) -> Unit)? = null,
 ) {
     val continuation = slice.start > 0
     val density = LocalDensity.current
+    val textCoordinates = remember(slice.blockIndex, slice.start) { mutableStateOf<LayoutCoordinates?>(null) }
 
     when (block.kind) {
         BlockKind.IMAGE -> {
@@ -570,8 +573,8 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.fillMaxWidth(),
-                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it) },
+                    modifier = Modifier.fillMaxWidth().onGloballyPositioned { textCoordinates.value = it },
+                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it, textCoordinates.value) },
                 )
             }
         }
@@ -600,8 +603,8 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.weight(1f),
-                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it) },
+                    modifier = Modifier.weight(1f).onGloballyPositioned { textCoordinates.value = it },
+                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it, textCoordinates.value) },
                 )
             }
         }
@@ -629,8 +632,8 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.weight(1f),
-                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it) },
+                    modifier = Modifier.weight(1f).onGloballyPositioned { textCoordinates.value = it },
+                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it, textCoordinates.value) },
                 )
             }
         }
@@ -644,8 +647,9 @@ internal fun BlockView(
                 style = style.textStyle(block, continuation),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = style.insetLeft(block), end = style.insetRight(block)),
-                onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it) },
+                    .padding(start = style.insetLeft(block), end = style.insetRight(block))
+                    .onGloballyPositioned { textCoordinates.value = it },
+                onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it, textCoordinates.value) },
             )
         }
     }
