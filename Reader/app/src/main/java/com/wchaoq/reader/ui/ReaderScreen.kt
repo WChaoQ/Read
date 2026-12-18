@@ -577,7 +577,16 @@ internal fun EpubBlockReader(
             } else {
                 (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
             }
-            targetScrollFraction = target.scrollFraction
+            // Pager pages have no intra-page scroll offset, but they do retain the
+            // original character anchor. Approximate its vertical position in the flow
+            // block so switching Pager -> Flow does not jump to the block's first line.
+            val targetBlock = blocks.getOrNull(target.anchorBlock)
+            val targetTextLength = targetBlock?.let { style.display(it, false).length } ?: 0
+            targetScrollFraction = if (vertical && targetTextLength > 0) {
+                (target.anchorOffset.toFloat() / targetTextLength).coerceIn(0f, 0.98f)
+            } else {
+                target.scrollFraction
+            }
             pageTargetGeneration++
         }
 
