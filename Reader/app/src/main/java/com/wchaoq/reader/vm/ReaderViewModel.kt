@@ -162,7 +162,11 @@ class ReaderViewModel(
                         ?: error("无法读取源文件，可能已被移动或删除，请重新导入")
                     EpubBook.open(pfd)
                 }
-                withTimeoutOrNull(600) { settingsReady.await() }
+                // Settings normally arrive while the EPUB container is opening. Do not
+                // let a slow DataStore read hold the first page hostage: after a short
+                // grace period the reader can appear with defaults and reflow once the
+                // persisted settings arrive.
+                withTimeoutOrNull(200) { settingsReady.await() }
                 opening.await()
             }
             loadEpub(book, bookFile)
