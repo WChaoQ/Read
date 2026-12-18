@@ -438,7 +438,7 @@ private fun PagerReader(
                 // 翻页模式页内无滚动，比例恒为 0；锚点仍要上报，供退出时精确落盘
                 onScrollSample(a.blockIndex, a.start, 0f)
             }
-            onPageChanged(a?.blockIndex ?: page, pages.size)
+            onPageChanged(page, pages.size)
         }
     }
 
@@ -677,10 +677,11 @@ private fun ReaderPage(
     imageLoader: (String, Int) -> Bitmap?,
     onTap: (Float, Float) -> Unit,
     edgeLine: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .clipToBounds()
             .drawBehind {
