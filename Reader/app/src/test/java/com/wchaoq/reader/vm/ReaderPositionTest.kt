@@ -28,6 +28,20 @@ class ReaderPositionTest {
     }
 
     @Test
+    fun resolvesPositionsAcrossEmptySpineEntries() {
+        // Chapters 1 and 2 are empty and share a boundary with chapter 3.
+        val starts = listOf(0, 3, 3, 3, 7)
+        val ends = listOf(3, 3, 3, 7, 9)
+
+        val lastBlockBeforeEmpty = resolveChapterReadingPosition(starts, ends, 2)
+        val firstBlockAfterEmpty = resolveChapterReadingPosition(starts, ends, 3)
+
+        assertEquals(0, lastBlockBeforeEmpty?.chapterIndex ?: -1)
+        assertEquals(3, firstBlockAfterEmpty?.chapterIndex ?: -1)
+        assertEquals(0, firstBlockAfterEmpty?.localBlockIndex ?: -1)
+    }
+
+    @Test
     fun mapsPagerCharacterAnchorIntoFlowBlockFraction() {
         assertEquals(0.5f, resolveFlowBlockFraction(50, 100), 0.0001f)
         assertEquals(0.98f, resolveFlowBlockFraction(150, 100), 0.0001f)
