@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalFoundationApi::class)
+@file:OptIn(ExperimentalFoundationApi::class, kotlinx.coroutines.FlowPreview::class)
 
 package com.wchaoq.reader.ui.reader
 
@@ -85,6 +85,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -125,6 +126,7 @@ internal fun ContinuousReader(
     // the restore seek is non-null), permanently suppressing chapter/progress updates.
     val currentOnPageChanged by rememberUpdatedState(onPageChanged)
     val currentOnScrollSample by rememberUpdatedState(onScrollSample)
+    val currentOnTap by rememberUpdatedState(onTap)
     val carrySlices = bridge?.slices.orEmpty()
     val carryBlocks = bridge?.blocks.orEmpty()
     val carryEntries = remember(carrySlices, carryBlocks) {
@@ -266,7 +268,7 @@ internal fun ContinuousReader(
             val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.size ?: 0
             val fraction = if (height > 0) (listState.firstVisibleItemScrollOffset.toFloat() / height).coerceIn(0f, 0.98f) else 0f
             item to fraction
-        }.collect { (item, fraction) ->
+        }.sample(100).collect { (item, fraction) ->
             val pending = pendingSampleCallbackItem
             if (pending != null) {
                 if (item != pending.second) return@collect
@@ -355,9 +357,9 @@ internal fun ContinuousReader(
         state = listState,
         modifier = modifier.fillMaxSize().graphicsLayer {
             alpha = if (targetPage != null && targetScrollFraction > 0f && !restoreOffsetReady) 0f else 1f
-        }.onGloballyPositioned { viewportCoordinates = it }.pointerInput(onTap) {
+        }.onGloballyPositioned { viewportCoordinates = it }.pointerInput(Unit) {
             detectTapGestures { offset ->
-                onTap((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f))
+                currentOnTap((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f))
             }
         },
     ) {
@@ -365,13 +367,10 @@ internal fun ContinuousReader(
             count = itemCount,
             key = { index ->
                 if (index < carryCount) carryEntries[index].key
-                else "block:${index - carryCount}"
+                else index - carryCount
             },
-            // Do not resolve a source block from contentType: Compose may ask for
-            // item types while measuring beyond the visible window. ChapterBlockList.get()
-            // can decompress and parse an uncached EPUB chapter, so doing that here would
-            // move ZIP/XHTML work onto the UI thread before the item is even composed.
-            // All source blocks share one renderer; a stable type is sufficient.
+            // Do not resolve a source block from contentType: all source blocks share
+            // one renderer, and type lookup must remain side-effect free.
             contentType = { "source-block" },
         ) { index ->
             val entry = entryAt(index)

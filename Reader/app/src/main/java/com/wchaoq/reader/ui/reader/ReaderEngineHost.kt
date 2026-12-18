@@ -34,9 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -54,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -340,22 +336,10 @@ fun NativeReaderView(
     // 切章后清零累计并进入冷却，避免同一次手势连续跳两章
     LaunchedEffect(blocks) { handler.reset() }
 
-    // 阅读方式切换使用轻微位移 + 淡入；这与翻页手势动画无关，
-    // 只在上下滚动布局和左右分页布局之间切换时播放。
-    val modeProgress by animateFloatAsState(
-        targetValue = if (renderVertical) 0f else 1f,
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-        label = "readerModeTransition",
-    )
+    // Keep the reading surface fully opaque: alpha below 1 forces a full
+    // offscreen compositing layer around the reader during every scroll frame.
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-        // 模式切换的位移动画不能作为常驻 Modifier：旧实现以 renderVertical
-        // 作为动画目标，连续滚动模式最终停在 -20dp，导致正文整体向左偏移。
-        // 这里仅保留淡入过渡，布局本身始终使用原始宽度与居中约束。
-        val readerModifier = modifier
-            .nestedScroll(handler)
-            .graphicsLayer {
-                alpha = 0.92f + 0.08f * modeProgress
-            }
+        val readerModifier = modifier.nestedScroll(handler)
         if (renderVertical) {
             ContinuousReader(
                 blocks = blocks,

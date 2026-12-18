@@ -3,44 +3,42 @@ package com.wchaoq.reader.vm
 import com.wchaoq.reader.format.Block
 import com.wchaoq.reader.format.BlockKind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChapterBlockListTest {
     @Test
-    fun resolvesGlobalIndicesWithoutEagerlyLoadingChapters() {
-        val loads = mutableListOf<Int>()
-        val chapters = listOf(
+    fun fullBookSnapshotProvidesStableGlobalIndicesWithoutLazyChapterLoads() {
+        val chapterBlocks = listOf(
             listOf(Block(BlockKind.PARAGRAPH)),
             listOf(Block(BlockKind.HEADING), Block(BlockKind.PARAGRAPH)),
             emptyList(),
             listOf(Block(BlockKind.QUOTE)),
         )
-        val blocks = ChapterBlockList(chapters.map { it.size }) { chapter ->
-            loads += chapter
-            chapters[chapter]
-        }
+        val document = ReaderDocument(
+            blocks = chapterBlocks.flatten(),
+            chapterStarts = listOf(0, 1, 3, 3),
+            chapterEnds = listOf(1, 3, 3, 4),
+        )
 
-        assertEquals(4, blocks.size)
-        assertTrue(loads.isEmpty())
-        assertEquals(BlockKind.HEADING, blocks[1].kind)
-        assertEquals(listOf(1), loads)
-        assertEquals(BlockKind.QUOTE, blocks[3].kind)
-        assertEquals(listOf(1, 3), loads)
+        assertEquals(4, document.blocks.size)
+        assertEquals(BlockKind.HEADING, document.blocks[1].kind)
+        assertEquals(BlockKind.QUOTE, document.blocks[3].kind)
+        assertEquals(1, document.chapterIndexForBlock(1))
+        assertEquals(3, document.chapterIndexForBlock(3))
+        assertEquals(1, document.chapterStart(1))
+        assertEquals(3, document.chapterEnd(1))
     }
 
     @Test
-    fun handlesEmptyChaptersAtGlobalBoundaries() {
-        val blocks = ChapterBlockList(listOf(1, 0, 0, 1)) { chapter ->
-            when (chapter) {
-                0 -> listOf(Block(BlockKind.PARAGRAPH))
-                3 -> listOf(Block(BlockKind.HEADING))
-                else -> emptyList()
-            }
-        }
+    fun emptyChaptersDoNotShiftFollowingGlobalIndices() {
+        val document = ReaderDocument(
+            blocks = listOf(Block(BlockKind.PARAGRAPH), Block(BlockKind.HEADING)),
+            chapterStarts = listOf(0, 1, 1, 1),
+            chapterEnds = listOf(1, 1, 1, 2),
+        )
 
-        assertEquals(2, blocks.size)
-        assertEquals(BlockKind.PARAGRAPH, blocks[0].kind)
-        assertEquals(BlockKind.HEADING, blocks[1].kind)
+        assertEquals(BlockKind.PARAGRAPH, document.blocks[0].kind)
+        assertEquals(BlockKind.HEADING, document.blocks[1].kind)
+        assertEquals(3, document.chapterIndexForBlock(1))
     }
 }
