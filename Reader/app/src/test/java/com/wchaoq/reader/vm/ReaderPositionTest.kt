@@ -13,11 +13,11 @@ class ReaderPositionTest {
         val previousTail = resolveChapterReadingPosition(starts, ends, 2)
         val nextHead = resolveChapterReadingPosition(starts, ends, 3)
 
-        assertEquals(0, previousTail?.chapterIndex)
-        assertEquals(2, previousTail?.localBlockIndex)
+        assertEquals(0, previousTail?.chapterIndex ?: -1)
+        assertEquals(2, previousTail?.localBlockIndex ?: -1)
         assertEquals(1f, previousTail?.chapterRatio ?: -1f, 0.0001f)
-        assertEquals(1, nextHead?.chapterIndex)
-        assertEquals(0, nextHead?.localBlockIndex)
+        assertEquals(1, nextHead?.chapterIndex ?: -1)
+        assertEquals(0, nextHead?.localBlockIndex ?: -1)
         assertEquals(0f, nextHead?.chapterRatio ?: -1f, 0.0001f)
     }
 
