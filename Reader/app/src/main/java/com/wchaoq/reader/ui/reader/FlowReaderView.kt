@@ -420,8 +420,12 @@ private fun PagerReader(
         snapshotFlow { pagerState.currentPage }.collect { idx ->
             val page = idx.coerceIn(0, last)
             val a = pages.getOrNull(page)?.slices?.firstOrNull()
-            // 翻页模式页内无滚动，比例恒为 0；锚点仍要上报，供退出时精确落盘
-            onScrollSample(a?.blockIndex ?: -1, a?.start ?: 0, 0f)
+            // 首次从连续滚动切换时，分页任务尚未完成，暂时展示的是空哨兵页。
+            // 不能把这个空页的 -1 锚点写回去，否则会覆盖刚捕获的滚动位置。
+            if (a != null) {
+                // 翻页模式页内无滚动，比例恒为 0；锚点仍要上报，供退出时精确落盘
+                onScrollSample(a.blockIndex, a.start, 0f)
+            }
             onPageChanged(page, pages.size)
         }
     }
@@ -529,8 +533,9 @@ private fun ContinuousReader(
             val block = entry?.let { it.blocks.getOrNull(it.slice.blockIndex) }
             // LazyColumn 的 itemFraction 是块内垂直位置的稳定近似。
             // 将其映射到字符偏移，供切换到分页模式时定位到同一段落的相近位置。
-            val characterOffset = if (block != null && block.text.isNotEmpty()) {
-                (block.text.length * fraction).toInt().coerceIn(0, block.text.lastIndex.coerceAtLeast(0))
+            val displayLength = if (block != null) style.display(block, false).length else 0
+            val characterOffset = if (displayLength > 0) {
+                (displayLength * fraction).toInt().coerceIn(0, (displayLength - 1).coerceAtLeast(0))
             } else {
                 entry?.slice?.start ?: 0
             }
