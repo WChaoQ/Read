@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -209,6 +210,7 @@ fun NativeReaderView(
     onTap: (Float, Float) -> Unit,
     imageLoader: (String, Int) -> Bitmap?,
     vertical: Boolean = false,
+    pageAnimation: Int = 0,
     ready: Boolean = true,
     hasPrev: Boolean = false,
     hasNext: Boolean = false,
@@ -225,9 +227,15 @@ fun NativeReaderView(
         return
     }
 
+    // 切换到左右模式后，分页快照可能还在后台生成。此时先继续显示连续列表，
+    // 避免把空哨兵页短暂绘制成整屏空白；分页完成后再无缝切到 Pager。
+    val waitingForPages = !vertical && blocks.isNotEmpty() &&
+        pages.size == 1 && pages.firstOrNull()?.slices.isNullOrEmpty()
+    val renderVertical = vertical || waitingForPages
+
     // 章间续翻检测：接收列表/翻页器在边界处「吃不掉」的剩余位移与剩余速度
     val density = LocalDensity.current
-    val handler = remember(vertical) { ChapterFlipHandler(vertical) }
+    val handler = remember(renderVertical) { ChapterFlipHandler(renderVertical) }
     // 列表状态提升到此：续翻触发的同一帧即可读到精确的滚动偏移，
     // 供上层构造衔接页；切章后阅读器随 chapterId 重建，此时按该偏移初始化。
     val last = pages.lastIndex.coerceAtLeast(0)
@@ -236,7 +244,7 @@ fun NativeReaderView(
     val itemHeightPx = pageHeightPx + with(density) { 23.dp.toPx() }.roundToInt()
     // ContinuousReader has exactly one LazyColumn item per source block.
     // Never derive its index by summing slices from a paginated snapshot.
-    val initialListIndex = if (vertical) {
+    val initialListIndex = if (renderVertical) {
         initialPage.coerceIn(0, blocks.lastIndex.coerceAtLeast(0))
     } else 0
     val listState = rememberLazyListState(
@@ -247,8 +255,8 @@ fun NativeReaderView(
     handler.dragThreshold = with(density) { 52.dp.toPx() }
     handler.flingThreshold = with(density) { 620.dp.toPx() }
     // 连续模式是一条贯通全书的 LazyColumn，不存在章节边界翻页事件。
-    handler.canBackward = !vertical && ready && hasPrev
-    handler.canForward = !vertical && ready && hasNext
+    handler.canBackward = !renderVertical && ready && hasPrev
+    handler.canForward = !renderVertical && ready && hasNext
 
     // 触发续翻时截取旧章当前可见位置之后的剩余块，连同滚动偏移交给新章列表。
     fun captureBridge(): ChapterBridge? {
@@ -292,7 +300,7 @@ fun NativeReaderView(
 
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         val readerModifier = modifier.nestedScroll(handler)
-        if (vertical) {
+        if (renderVertical) {
             ContinuousReader(
                 blocks = blocks,
                 chapterStartIndices = chapterStartIndices,
@@ -321,6 +329,7 @@ fun NativeReaderView(
                 pageWidthPx = pageWidthPx,
                 marginPx = marginPx,
                 initialPage = initialPage,
+                pageAnimation = pageAnimation,
                 targetPage = targetPage,
                 onTargetConsumed = onTargetConsumed,
                 onPageChanged = onPageChanged,
@@ -397,6 +406,7 @@ private fun PagerReader(
     pageWidthPx: Int,
     marginPx: Int,
     initialPage: Int,
+    pageAnimation: Int,
     targetPage: Int?,
     onTargetConsumed: () -> Unit,
     onPageChanged: (Int, Int) -> Unit,
@@ -428,7 +438,7 @@ private fun PagerReader(
                 // 翻页模式页内无滚动，比例恒为 0；锚点仍要上报，供退出时精确落盘
                 onScrollSample(a.blockIndex, a.start, 0f)
             }
-            onPageChanged(page, pages.size)
+            onPageChanged(a?.blockIndex ?: page, pages.size)
         }
     }
 
@@ -440,6 +450,7 @@ private fun PagerReader(
     ) { index ->
         val page = pages.getOrNull(index)
         if (page != null) {
+            val pageOffset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
             ReaderPage(
                 page = page,
                 blocks = blocks,
@@ -450,6 +461,15 @@ private fun PagerReader(
                 imageLoader = imageLoader,
                 onTap = { x, y -> onTap(x, y) },
                 edgeLine = true,
+                modifier = Modifier
+                    .graphicsLayer {
+                        if (pageAnimation == 1 && index != pagerState.currentPage) {
+                            // Pager normally moves both pages. Cancel the neighbour's movement
+                            // so it stays underneath while the current page slides above it.
+                            translationX = -pageOffset * size.width
+                        }
+                    }
+                    .zIndex(if (index == pagerState.currentPage) 1f else 0f),
             )
         }
     }
