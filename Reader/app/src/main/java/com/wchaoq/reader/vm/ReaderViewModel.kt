@@ -74,6 +74,8 @@ data class SeekTarget(
     val scrollFraction: Float = 0f,
     /** Explicit user navigation overrides a pending chapter-boundary bridge. */
     val force: Boolean = false,
+    /** If set, only the requested target layout may consume this transition seek. */
+    val targetVertical: Boolean? = null,
 )
 
 class ReaderViewModel(
@@ -469,7 +471,7 @@ class ReaderViewModel(
      * 模式切换前把实时滚动锚点转成一次定位请求。
      * 这样 LazyColumn 被 Pager 替换时不会把新模式的初始页误设为封面。
      */
-    fun prepareModeSwitch() {
+    fun prepareModeSwitch(targetVertical: Boolean? = null) {
         if (chapterStarts.isEmpty()) return
 
         // The visible flow anchor is authoritative. ReaderState may lag behind the
@@ -498,6 +500,7 @@ class ReaderViewModel(
             anchorBlock = global,
             anchorOffset = sampled.characterOffset,
             scrollFraction = sampled.blockFraction,
+            targetVertical = targetVertical,
         )
         persistSoon()
     }
