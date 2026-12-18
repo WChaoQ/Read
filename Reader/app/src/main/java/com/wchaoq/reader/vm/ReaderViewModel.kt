@@ -368,7 +368,8 @@ class ReaderViewModel(
     /** page 在连续模式中是全书拼接列表里的全局 block 索引。 */
     fun onPagePosition(page: Int, total: Int) {
         if (page !in combinedBlocks.indices || chapterStarts.isEmpty()) return
-        val chapter = resolveChapterIndexForBlock(chapterStarts, page)
+        val chapter = readerDocument.chapterIndexForBlock(page)
+        if (chapter < 0) return
         val start = chapterStarts[chapter]
         val end = chapterEnds[chapter]
         val localCount = (end - start).coerceAtLeast(1)
@@ -421,7 +422,8 @@ class ReaderViewModel(
     private fun persistedAnchorBlock(): Int {
         val global = lastPosition.blockIndex
         if (global !in combinedBlocks.indices || chapterStarts.isEmpty()) return -1
-        val chapter = resolveChapterIndexForBlock(chapterStarts, global)
+        val chapter = readerDocument.chapterIndexForBlock(global)
+        if (chapter < 0) return -1
         return global - chapterStarts[chapter]
     }
 
