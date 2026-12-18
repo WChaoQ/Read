@@ -665,7 +665,7 @@ internal fun EpubBlockReader(
 
             if (switchingMode) {
                 Box(
-                    Modifier.fillMaxSize().background(style.paper.copy(alpha = 0.38f)),
+                    Modifier.fillMaxSize().background(style.surface.copy(alpha = 0.38f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
@@ -681,7 +681,7 @@ internal fun EpubBlockReader(
                             strokeWidth = 2.dp,
                         )
                         Spacer(Modifier.width(12.dp))
-                        Text("正在切换阅读方式…", color = style.foreground, fontSize = 13.sp)
+                        Text("正在切换阅读方式…", color = style.ink, fontSize = 13.sp)
                     }
                 }
             }
