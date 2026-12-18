@@ -30,6 +30,8 @@ data class ReaderSettings(
     val justify: Boolean = true,
     /** 阅读方向：true = 上下连续滚动，false = 左右分页。 */
     val verticalScroll: Boolean = true,
+    /** Horizontal page transition: 0 = translate both pages, 1 = overlay current page. */
+    val pageAnimation: Int = 0,
     /** 应用主题：0 跟随系统，1 浅色，2 深色 */
     val themeMode: Int = 0,
     /** 固定主题色索引；6 表示 Android 动态取色。 */
@@ -50,6 +52,7 @@ class SettingsRepository(private val context: Context) {
         val MARGIN = intPreferencesKey("margin")
         val JUSTIFY = booleanPreferencesKey("justify")
         val VERTICAL_SCROLL = booleanPreferencesKey("vertical_scroll")
+        val PAGE_ANIMATION = intPreferencesKey("page_animation")
         val THEME_MODE = intPreferencesKey("theme_mode")
         val THEME_PRESET = intPreferencesKey("theme_preset")
         val APP_ICON = intPreferencesKey("app_icon")
@@ -65,6 +68,7 @@ class SettingsRepository(private val context: Context) {
             margin = p[Keys.MARGIN] ?: 22,
             justify = p[Keys.JUSTIFY] ?: true,
             verticalScroll = p[Keys.VERTICAL_SCROLL] ?: true,
+            pageAnimation = p[Keys.PAGE_ANIMATION] ?: 0,
             themeMode = p[Keys.THEME_MODE] ?: 0,
             themePreset = p[Keys.THEME_PRESET] ?: 0,
             appIcon = p[Keys.APP_ICON] ?: 0,
@@ -88,6 +92,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setMargin(v: Int) = put { it[Keys.MARGIN] = v.coerceIn(8, 48) }
     suspend fun setJustify(v: Boolean) = put { it[Keys.JUSTIFY] = v }
     suspend fun setVerticalScroll(v: Boolean) = put { it[Keys.VERTICAL_SCROLL] = v }
+    suspend fun setPageAnimation(v: Int) = put { it[Keys.PAGE_ANIMATION] = v.coerceIn(0, 1) }
     suspend fun setThemeMode(v: Int) = put { it[Keys.THEME_MODE] = v }
     suspend fun setThemePreset(v: Int) = put { it[Keys.THEME_PRESET] = v.coerceIn(0, 6) }
     suspend fun setAppIcon(v: Int) = put { it[Keys.APP_ICON] = v.coerceIn(0, 7) }
