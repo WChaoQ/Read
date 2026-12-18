@@ -526,7 +526,15 @@ private fun ContinuousReader(
             item to fraction
         }.collect { (item, fraction) ->
             val entry = entryAt(item)
-            onScrollSample(entry?.slice?.blockIndex ?: -1, entry?.slice?.start ?: 0, fraction)
+            val block = entry?.blocks?.getOrNull(entry.slice.blockIndex)
+            // LazyColumn 的 itemFraction 是块内垂直位置的稳定近似。
+            // 将其映射到字符偏移，供切换到分页模式时定位到同一段落的相近位置。
+            val characterOffset = if (block != null && block.text.isNotEmpty()) {
+                (block.text.length * fraction).toInt().coerceIn(0, block.text.lastIndex.coerceAtLeast(0))
+            } else {
+                entry?.slice?.start ?: 0
+            }
+            onScrollSample(entry?.slice?.blockIndex ?: -1, characterOffset, fraction)
         }
     }
 
