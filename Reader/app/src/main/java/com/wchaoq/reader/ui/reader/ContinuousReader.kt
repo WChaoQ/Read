@@ -144,8 +144,15 @@ internal fun ContinuousReader(
     // Text layout and coordinates are valid only for the typography/viewport that produced them.
     // Drop the cache when either changes so a seek can never align against a detached or
     // pre-reflow glyph position from the previous reader configuration.
+    // Lazy items are composed on demand, but a plain map would retain every layout
+    // ever visited during a long book. Keep a small access-ordered window around the
+    // viewport/most recent seek so layout objects and coordinates cannot grow with book length.
     val textLayouts = remember(blocks, style, pageWidthPx, marginPx) {
-        mutableMapOf<Int, Triple<Int, TextLayoutResult, LayoutCoordinates?>>()
+        object : LinkedHashMap<Int, Triple<Int, TextLayoutResult, LayoutCoordinates?>>(128, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<Int, Triple<Int, TextLayoutResult, LayoutCoordinates?>>?
+            ): Boolean = size > 96
+        }
     }
     var viewportCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val itemCount = carryCount + blocks.size
@@ -259,10 +266,21 @@ internal fun ContinuousReader(
             // 将其映射到字符偏移，供切换到分页模式时定位到同一段落的相近位置。
             val displayLength = if (block != null) style.display(block, false).length else 0
             val measuredLayout = entry?.slice?.blockIndex?.let { textLayouts[it] }
-            val characterOffset = if (measuredLayout != null && measuredLayout.second.size.height > 0) {
+            val viewport = viewportCoordinates
+            val textCoordinates = measuredLayout?.third
+            val characterOffset = if (
+                measuredLayout != null && measuredLayout.second.size.height > 0 &&
+                viewport != null && textCoordinates != null &&
+                viewport.isAttached && textCoordinates.isAttached
+            ) {
+                // Sample the glyph intersecting the actual viewport top. The LazyColumn
+                // item fraction includes margins/spacers and is not the same coordinate
+                // space as TextLayoutResult's glyph box, especially for tall image/table
+                // blocks and multi-paragraph content.
                 val (sliceStart, layout) = measuredLayout
-                val y = (layout.size.height * fraction).coerceIn(0f, layout.size.height.toFloat())
-                val localOffset = layout.getOffsetForPosition(Offset(0f, y))
+                val textOrigin = viewport.rootToLocal(textCoordinates.localToRoot(Offset.Zero))
+                val localY = (-textOrigin.y).coerceIn(0f, layout.size.height.toFloat())
+                val localOffset = layout.getOffsetForPosition(Offset(0f, localY))
                     .coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
                 (sliceStart + localOffset).coerceIn(0, (displayLength - 1).coerceAtLeast(0))
             } else if (displayLength > 0) {
