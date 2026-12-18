@@ -537,6 +537,11 @@ private fun ContinuousReader(
     modifier: Modifier,
 ) {
     val last = blocks.lastIndex.coerceAtLeast(0)
+    // LazyList effects outlive ordinary recompositions. Keep their callbacks current:
+    // otherwise the effect may retain the initial onPageChanged closure (often while
+    // the restore seek is non-null), permanently suppressing chapter/progress updates.
+    val currentOnPageChanged by rememberUpdatedState(onPageChanged)
+    val currentOnScrollSample by rememberUpdatedState(onScrollSample)
     val carrySlices = bridge?.slices.orEmpty()
     val carryBlocks = bridge?.blocks.orEmpty()
     val carryEntries = remember(carrySlices, carryBlocks) {
@@ -580,7 +585,7 @@ private fun ContinuousReader(
 
     LaunchedEffect(listState, blocks, carryCount) {
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
-            onPageChanged((item - carryCount).coerceIn(0, last), blocks.size)
+            currentOnPageChanged((item - carryCount).coerceIn(0, last), blocks.size)
         }
     }
 
@@ -601,7 +606,7 @@ private fun ContinuousReader(
             } else {
                 entry?.slice?.start ?: 0
             }
-            onScrollSample(entry?.slice?.blockIndex ?: -1, characterOffset, fraction)
+            currentOnScrollSample(entry?.slice?.blockIndex ?: -1, characterOffset, fraction)
         }
     }
 
