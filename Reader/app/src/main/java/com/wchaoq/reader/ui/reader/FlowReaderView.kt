@@ -34,6 +34,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -297,8 +300,21 @@ fun NativeReaderView(
     // 切章后清零累计并进入冷却，避免同一次手势连续跳两章
     LaunchedEffect(blocks) { handler.reset() }
 
+    // 阅读方式切换使用轻微位移 + 淡入；这与翻页手势动画无关，
+    // 只在上下滚动布局和左右分页布局之间切换时播放。
+    val modeProgress by animateFloatAsState(
+        targetValue = if (renderVertical) 0f else 1f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "readerModeTransition",
+    )
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-        val readerModifier = modifier.nestedScroll(handler)
+        val readerModifier = modifier
+            .nestedScroll(handler)
+            .graphicsLayer {
+                alpha = 0.88f + 0.12f * modeProgress
+                translationX = (if (renderVertical) -1f else 1f) *
+                    (1f - modeProgress) * 20.dp.toPx()
+            }
         if (renderVertical) {
             ContinuousReader(
                 blocks = blocks,
