@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import com.wchaoq.reader.format.Block
-import com.wchaoq.reader.ui.EpubBlockReader
+import com.wchaoq.reader.ui.ReaderCoordinator
 import com.wchaoq.reader.vm.SeekTarget
 
 /**
@@ -35,7 +35,7 @@ fun EpubReaderView(
     marginPxDp: Int,
     topInset: Dp,
 ) {
-    EpubBlockReader(
+    ReaderCoordinator(
         blocks = blocks,
         chapterStartIndices = chapterStartIndices,
         activeChapterStart = activeChapterStart,
