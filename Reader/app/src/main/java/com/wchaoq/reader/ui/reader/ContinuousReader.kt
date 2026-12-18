@@ -141,7 +141,12 @@ internal fun ContinuousReader(
     // Real Compose text layout is retained per composed block. This lets scroll
     // sampling map a vertical position to a glyph offset instead of assuming
     // character count is proportional to rendered height.
-    val textLayouts = remember(blocks) { mutableMapOf<Int, Triple<Int, TextLayoutResult, LayoutCoordinates?>>() }
+    // Text layout and coordinates are valid only for the typography/viewport that produced them.
+    // Drop the cache when either changes so a seek can never align against a detached or
+    // pre-reflow glyph position from the previous reader configuration.
+    val textLayouts = remember(blocks, style, pageWidthPx, marginPx) {
+        mutableMapOf<Int, Triple<Int, TextLayoutResult, LayoutCoordinates?>>()
+    }
     var viewportCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val itemCount = carryCount + blocks.size
     var restoreOffsetReady by remember(blocks) { mutableStateOf(false) }
@@ -177,6 +182,10 @@ internal fun ContinuousReader(
                 // Wait until the target block is composed and its real TextLayoutResult
                 // is available. A character anchor can then be aligned by its actual
                 // glyph line rather than by character-count / block-height estimation.
+                // Compose reports text layout and global coordinates in separate callbacks.
+                // Give both a frame to settle after the destination item is brought into view;
+                // the cache itself is recreated whenever typography or available width changes.
+                withFrameNanos { }
                 withFrameNanos { }
                 val measured = textLayouts[target]
                 val textLayout = measured?.second
@@ -210,7 +219,9 @@ internal fun ContinuousReader(
                 if (pendingPageCallbackItem?.first == targetGeneration) pendingPageCallbackItem = null
                 if (pendingSampleCallbackItem?.first == targetGeneration) pendingSampleCallbackItem = null
             }
-            restoreOffsetReady = true
+            // A cancelled older seek must not reveal content while its replacement is
+            // still restoring the new anchor. Only the currently active request releases it.
+            if (coroutineContext.isActive) restoreOffsetReady = true
             // The owner validates this generation before clearing the request.
             onTargetConsumed(targetGeneration)
         }
