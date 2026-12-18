@@ -232,7 +232,6 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
                     chapterStartIndices = vm.chapterStartBlockIndices,
                     style = style,
                     vertical = settings.verticalScroll,
-                    pageAnimation = settings.pageAnimation,
                     seek = vm.seekRequest,
                     anchor = vm.anchorRequest,
                     onSeekConsumed = onSeekConsumed,
@@ -339,8 +338,10 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
             onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
             onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
             onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
-            onVerticalScroll = { v -> vm.updateSetting { it.setVerticalScroll(v) } },
-            onPageAnimation = { v -> vm.updateSetting { it.setPageAnimation(v) } },
+            onVerticalScroll = { v ->
+                if (v != settings.verticalScroll) vm.prepareModeSwitch()
+                vm.updateSetting { it.setVerticalScroll(v) }
+            },
             importedFonts = importedFonts,
             onCustomFont = onCustomFont,
         )
@@ -390,7 +391,6 @@ internal fun EpubBlockReader(
     chapterStartIndices: Set<Int> = emptySet(),
     style: ReaderStyle,
     vertical: Boolean,
-    pageAnimation: Int = 0,
     seek: SeekTarget?,
     anchor: String?,
     onSeekConsumed: () -> Unit,
@@ -632,7 +632,6 @@ internal fun EpubBlockReader(
                 },
                 imageLoader = imageLoader,
                 vertical = vertical,
-                pageAnimation = pageAnimation,
                 ready = ready,
                 hasPrev = hasPrev,
                 hasNext = hasNext,
