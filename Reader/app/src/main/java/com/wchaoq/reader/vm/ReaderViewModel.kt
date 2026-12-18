@@ -276,7 +276,9 @@ class ReaderViewModel(
         pendingRestoreAnchorOffset = 0
         pendingRestoreScrollFraction = 0f
         lastChapterRatio = ratio
-        lastAnchorBlock = globalAnchor - start
+        // Runtime anchors always use the full-book block coordinate system.
+        // Only the persisted Book field remains chapter-local for backward compatibility.
+        lastAnchorBlock = globalAnchor
         lastAnchorOffset = offset
         lastScrollFraction = fraction
 
@@ -374,14 +376,9 @@ class ReaderViewModel(
      * 写盘瞬间读取这三个值，即可得到与排版无关的精确位置。
      */
     fun onScrollSample(block: Int, offset: Int, fraction: Float) {
-        if (block in combinedBlocks.indices && chapterStarts.isNotEmpty()) {
-            val chapter = resolveChapterIndexForBlock(chapterStarts, block)
-            // Persist the anchor relative to its chapter, preserving compatibility with
-            // existing reading-position records created before the full-book stream.
-            lastAnchorBlock = block - chapterStarts[chapter]
-        } else {
-            lastAnchorBlock = block
-        }
+        // UI samples and all in-memory navigation use one coordinate system: full-book indices.
+        // Conversion to the legacy chapter-local persisted field happens only at the storage edge.
+        lastAnchorBlock = block
         lastAnchorOffset = offset
         lastScrollFraction = fraction.coerceIn(0f, 1f)
     }
@@ -405,6 +402,14 @@ class ReaderViewModel(
         return runCatching { epub?.readImage(path) }.getOrNull()
     }
 
+    /** Convert the runtime full-book anchor to the legacy chapter-local storage format. */
+    private fun persistedAnchorBlock(): Int {
+        val global = lastAnchorBlock
+        if (global !in combinedBlocks.indices || chapterStarts.isEmpty()) return -1
+        val chapter = resolveChapterIndexForBlock(chapterStarts, global)
+        return global - chapterStarts[chapter]
+    }
+
     private fun progressKey(s: ReaderState, chapterRatio: Float) = ProgressKey(
         s.progress, s.chapterIndex, chapterRatio, s.pageIndex, s.totalPages,
         lastAnchorBlock, lastAnchorOffset,
@@ -424,7 +429,7 @@ class ReaderViewModel(
             try {
                 repo.updateProgress(
                     book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
-                    lastAnchorBlock, lastAnchorOffset, lastScrollFraction,
+                    persistedAnchorBlock(), lastAnchorOffset, lastScrollFraction,
                 )
                 // 只有真正写入成功后才记为已落盘；DataStore 短暂失败时允许后续重试。
                 lastPersistedKey = key
@@ -445,7 +450,7 @@ class ReaderViewModel(
         lastPersistedKey = progressKey(snapshot, lastChapterRatio)
         repo.persistProgressNow(
             book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
-            lastAnchorBlock, lastAnchorOffset, lastScrollFraction,
+            persistedAnchorBlock(), lastAnchorOffset, lastScrollFraction,
         )
     }
 
@@ -458,9 +463,8 @@ class ReaderViewModel(
         val chapter = state.chapterIndex
         val start = chapterStarts.getOrNull(chapter) ?: return
         val end = chapterEnds.getOrNull(chapter) ?: return
-        val local = lastAnchorBlock.takeIf { it in 0 until (end - start) }
-            ?: ((end - start - 1).coerceAtLeast(0) * lastChapterRatio).toInt()
-        val global = start + local
+        val global = lastAnchorBlock.takeIf { it in start until end }
+            ?: (start + ((end - start - 1).coerceAtLeast(0) * lastChapterRatio).toInt())
         seekRequest = SeekTarget(
             ratio = lastChapterRatio,
             anchorBlock = global,
