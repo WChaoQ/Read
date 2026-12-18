@@ -231,7 +231,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
                     blocks = vm.doc.blocks,
                     chapterStartIndices = vm.chapterStartBlockIndices,
                     style = style,
-                    vertical = true,
+                    vertical = settings.verticalScroll,
                     seek = vm.seekRequest,
                     anchor = vm.anchorRequest,
                     onSeekConsumed = onSeekConsumed,
@@ -338,6 +338,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
             onFontFamily = { v -> vm.updateSetting { it.setBuiltinFont(v) } },
             onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
             onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
+            onVerticalScroll = { v -> vm.updateSetting { it.setVerticalScroll(v) } },
             importedFonts = importedFonts,
             onCustomFont = onCustomFont,
         )
