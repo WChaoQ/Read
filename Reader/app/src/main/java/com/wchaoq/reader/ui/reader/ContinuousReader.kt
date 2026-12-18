@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -134,6 +135,10 @@ internal fun ContinuousReader(
         }
     }
     val carryCount = carryEntries.size
+    // Real Compose text layout is retained per composed block. This lets scroll
+    // sampling map a vertical position to a glyph offset instead of assuming
+    // character count is proportional to rendered height.
+    val textLayouts = remember(blocks) { mutableMapOf<Int, Pair<Int, TextLayoutResult>>() }
     val itemCount = carryCount + blocks.size
     var restoreOffsetReady by remember(blocks) { mutableStateOf(false) }
     // Keep position callbacks suppressed until the LazyColumn has actually reached a
@@ -216,7 +221,15 @@ internal fun ContinuousReader(
             // LazyColumn 的 itemFraction 是块内垂直位置的稳定近似。
             // 将其映射到字符偏移，供切换到分页模式时定位到同一段落的相近位置。
             val displayLength = if (block != null) style.display(block, false).length else 0
-            val characterOffset = if (displayLength > 0) {
+            val measuredLayout = entry?.slice?.blockIndex?.let { textLayouts[it] }
+            val characterOffset = if (measuredLayout != null && measuredLayout.second.size.height > 0) {
+                val (sliceStart, layout) = measuredLayout
+                val y = (layout.size.height * fraction).coerceIn(0f, layout.size.height.toFloat())
+                val localOffset = layout.getOffsetForPosition(Offset(0f, y))
+                    .coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
+                (sliceStart + localOffset).coerceIn(0, (displayLength - 1).coerceAtLeast(0))
+            } else if (displayLength > 0) {
+                // Non-text blocks and not-yet-composed blocks keep a safe fallback.
                 (displayLength * fraction).toInt().coerceIn(0, (displayLength - 1).coerceAtLeast(0))
             } else {
                 entry?.slice?.start ?: 0
@@ -310,6 +323,9 @@ internal fun ContinuousReader(
                         pageWidthPx = contentWidthPx,
                         imageLoader = imageLoader,
                         continuousMode = true,
+                        onTextLayout = { blockIndex, sliceStart, layout ->
+                            textLayouts[blockIndex] = sliceStart to layout
+                        },
                     )
                     if (index == itemCount - 1) Spacer(Modifier.height(28.dp))
                 }
