@@ -39,3 +39,17 @@ internal fun resolveChapterReadingPosition(
     val ratio = if (count <= 1) 0f else local.toFloat() / (count - 1)
     return ChapterReadingPosition(chapter, local, count, ratio)
 }
+
+/**
+ * Maps a character anchor to a normalized flow-item offset. This is an estimate:
+ * actual glyph-to-pixel mapping depends on line wrapping and is refined by layout sampling.
+ */
+internal fun resolveFlowBlockFraction(
+    characterOffset: Int,
+    textLength: Int,
+    fallbackFraction: Float = 0f,
+): Float = if (textLength > 0) {
+    (characterOffset.toFloat() / textLength).coerceIn(0f, 0.98f)
+} else {
+    fallbackFraction.coerceIn(0f, 0.98f)
+}
