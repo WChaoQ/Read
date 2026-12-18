@@ -589,8 +589,9 @@ private fun ContinuousReader(
             if (itemIndex in 0 until itemCount) {
                 // Always issue the scroll: equal item indices can still have stale offsets,
                 // and a new generation must replay a repeated same-target request.
-                pendingPageCallbackItem = itemIndex
-                pendingSampleCallbackItem = itemIndex
+                val needsItemChange = listState.firstVisibleItemIndex != itemIndex
+                pendingPageCallbackItem = itemIndex.takeIf { needsItemChange }
+                pendingSampleCallbackItem = itemIndex.takeIf { needsItemChange }
                 listState.scrollToItem(itemIndex)
                 if (targetScrollFraction > 0f) {
                     withFrameNanos { }
