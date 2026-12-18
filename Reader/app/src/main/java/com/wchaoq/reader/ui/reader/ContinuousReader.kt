@@ -180,7 +180,7 @@ internal fun ContinuousReader(
                 val textLength = textLayout?.layoutInput?.text?.length ?: 0
                 val localOffset = (targetCharacterOffset - (measured?.first ?: 0))
                     .coerceIn(0, (textLength - 1).coerceAtLeast(0))
-                val exactOffset = if (textLayout != null && textLength > 0 && targetCharacterOffset > 0) {
+                val exactOffset = if (textLayout != null && textLength > 0) {
                     textLayout.getCursorRect(localOffset).top.roundToInt().coerceAtLeast(0)
                 } else null
                 if (exactOffset != null) {
