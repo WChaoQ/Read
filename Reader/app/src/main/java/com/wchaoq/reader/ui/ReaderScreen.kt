@@ -419,6 +419,8 @@ internal fun EpubBlockReader(
     val marginPx = with(density) { marginPxDp.dp.roundToPx() }
     val vPad = with(density) { 10.dp.roundToPx() }
     var pageTarget by remember { mutableStateOf<Int?>(null) }
+    // Distinguishes repeated requests even when they target the same block.
+    var pageTargetGeneration by remember { mutableStateOf(0L) }
     // 恢复位置时首个可见项已滚出的比例；只在定位请求时变化，不高频
     var targetScrollFraction by remember { mutableStateOf(0f) }
     val memo = remember { PageMemo() }
@@ -515,6 +517,7 @@ internal fun EpubBlockReader(
             // 清掉上一章的定位状态（页码 / 待执行的定位请求）
             memo.index = 0
             pageTarget = null
+            pageTargetGeneration++
             // 新章开始：清空重排位置快照，避免拿上一章的锚点去定位新章
             relayout.hasPosition = false
             relayout.blockIndex = -1
@@ -531,6 +534,7 @@ internal fun EpubBlockReader(
             if (blockIndex < 0) return@LaunchedEffect
             val index = pages.indexOfFirst { p -> p.slices.any { it.blockIndex >= blockIndex } }
             pageTarget = if (index >= 0) index else 0
+            pageTargetGeneration++
         }
 
         // 重排后在新的分页结果上落位：目标页与页内比例都由组合阶段算好，
@@ -539,6 +543,7 @@ internal fun EpubBlockReader(
             val target = relayout.targetPage ?: return@LaunchedEffect
             relayout.targetPage = null
             pageTarget = target
+            pageTargetGeneration++
             targetScrollFraction = relayout.targetFraction
             // 兜底解冻：极端情况下 targetPage 未被消费也不能让采样永久冻结，
             // 否则退出时会落盘到过期的锚点。正常路径由 onTargetConsumed 立即解冻。
@@ -555,10 +560,14 @@ internal fun EpubBlockReader(
             // 切到分页模式时空哨兵页只是后台排版期间的过渡状态；
             // 不消费定位请求，等真实分页到达后再按内容锚点定位。
             val target = seek ?: return@LaunchedEffect
+            // 续翻衔接页只应跳过普通的边界恢复；目录等显式跳转必须覆盖它。
+            if (bridgeHolder.value != null && target.ratio <= 0.001f && !target.force) {
+                onSeekConsumed()
+                switchSeekPending = false
+                return@LaunchedEffect
+            }
             onSeekConsumed()
             switchSeekPending = false
-            // 向后续翻时衔接页已把列表停在切章前的画面，不能再跳到新章第 0 页
-            if (bridgeHolder.value != null && target.ratio <= 0.001f) return@LaunchedEffect
             val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
             pageTarget = if (vertical) {
                 target.anchorBlock.takeIf { it in activeChapterStart until activeChapterEnd }
@@ -569,6 +578,7 @@ internal fun EpubBlockReader(
                 (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
             }
             targetScrollFraction = target.scrollFraction
+            pageTargetGeneration++
         }
 
         // 阅读器实例创建时的起始页：切章瞬间直接落到目标页
@@ -627,9 +637,13 @@ internal fun EpubBlockReader(
                 initialPage = initialPage,
                 targetScrollFraction = targetScrollFraction,
                 targetPage = pageTarget,
-                onTargetConsumed = {
-                    pageTarget = null
-                    relayout.suppress = false
+                targetGeneration = pageTargetGeneration,
+                onTargetConsumed = { consumedGeneration ->
+                    if (pageTargetGeneration == consumedGeneration) {
+                        pageTarget = null
+                        pageTargetGeneration++
+                        relayout.suppress = false
+                    }
                 },
                 onPageChanged = { page, total ->
                     memo.index = page
@@ -660,10 +674,10 @@ internal fun EpubBlockReader(
                         // 连续滚动模式：点击只呼出/隐藏菜单，前进后退全靠滑动
                         vertical -> onTapCenter()
                         // 翻页模式：左右分区点击翻页；已在章首/章尾时顺延切换章节
-                        x < 0.3f -> if (memo.index > 0) pageTarget = memo.index - 1 else onFlipPastStart()
+                        x < 0.3f -> if (memo.index > 0) { pageTarget = memo.index - 1; pageTargetGeneration++ } else onFlipPastStart()
                         x > 0.7f -> {
                             val last = (pages.size - 1).coerceAtLeast(0)
-                            if (memo.index < last) pageTarget = memo.index + 1 else onFlipPastEnd()
+                            if (memo.index < last) { pageTarget = memo.index + 1; pageTargetGeneration++ } else onFlipPastEnd()
                         }
                         else -> onTapCenter()
                     }
