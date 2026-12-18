@@ -235,10 +235,10 @@ class ReaderViewModel(
             chapterEnds = ends,
         )
 
-        val index = book.chapterIndex.coerceIn(0, (bookFile.chapters.size - 1).coerceAtLeast(0))
+        val restoreIndex = book.chapterIndex.coerceIn(0, (bookFile.chapters.size - 1).coerceAtLeast(0))
         // Warm the restore target before publishing the reader as ready. Adjacent chapters
         // are then prefetched asynchronously, without retaining the whole book.
-        withContext(Dispatchers.IO) { bookFile.chapterBlocks(index) }
+        withContext(Dispatchers.IO) { bookFile.chapterBlocks(restoreIndex) }
 
         val fallback = bookFile.chapters.mapIndexed { index, chapter ->
             TocItem(title = chapter.title, level = 0, anchor = "ch$index", chapterIndex = index)
