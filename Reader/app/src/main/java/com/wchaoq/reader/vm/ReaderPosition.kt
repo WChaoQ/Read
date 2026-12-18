@@ -29,11 +29,23 @@ internal fun resolveChapterReadingPosition(
     blockIndex: Int,
 ): ChapterReadingPosition? {
     if (chapterStarts.isEmpty() || chapterStarts.size != chapterEnds.size || blockIndex < 0) return null
-    val chapter = chapterStarts.indexOfLast { it <= blockIndex }
-    if (chapter !in chapterStarts.indices) return null
+    var low = 0
+    var high = chapterStarts.lastIndex
+    var candidate = -1
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (chapterStarts[mid] <= blockIndex) {
+            candidate = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    // Skip empty spine entries that share a boundary with the following chapter.
+    val chapter = (candidate downTo 0).firstOrNull { blockIndex in chapterStarts[it] until chapterEnds[it] }
+        ?: return null
     val start = chapterStarts[chapter]
     val end = chapterEnds[chapter]
-    if (blockIndex !in start until end) return null
     val count = (end - start).coerceAtLeast(1)
     val local = (blockIndex - start).coerceIn(0, count - 1)
     val ratio = if (count <= 1) 0f else local.toFloat() / (count - 1)
