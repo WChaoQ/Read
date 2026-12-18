@@ -128,6 +128,7 @@ fun rememberPages(
     widthPx: Int,
     heightPx: Int,
     enabled: Boolean = true,
+    chapterStartIndices: Set<Int> = emptySet(),
 ): State<PagesState> {
     val density = LocalDensity.current
     val resolver = LocalFontFamilyResolver.current
@@ -144,7 +145,7 @@ fun rememberPages(
     // 只在章节（blocks 身份）变化时递增；样式变化不递增
     LaunchedEffect(blocks) { chapterId.intValue += 1 }
 
-    LaunchedEffect(blocks, style, widthPx, heightPx, enabled) {
+    LaunchedEffect(blocks, style, widthPx, heightPx, enabled, chapterStartIndices) {
         if (!enabled) {
             // Continuous mode renders source blocks directly in LazyColumn. A single sentinel
             // keeps the shared reader contract non-empty without allocating Page/Slice per block.
@@ -162,6 +163,7 @@ fun rememberPages(
                 paginateMutex.withLock {
                     Paginator(measurer).paginate(
                         blocks, style, density, widthPx, heightPx,
+                        chapterStartIndices = chapterStartIndices,
                         cancelled = { !coroutineContext.isActive },
                     )
                 }
