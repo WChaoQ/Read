@@ -153,7 +153,7 @@ fun rememberPages(
         LinkedHashMap<Int, List<Page>>()
     }
 
-    LaunchedEffect(blocks, activeChapterStart) { chapterId.intValue += 1 }
+    LaunchedEffect(blocks, activeChapterStart, enabled) { if (enabled) chapterId.intValue += 1 }
 
     LaunchedEffect(blocks, style, widthPx, heightPx, enabled, chapterStartIndices, activeChapterStart, activeChapterEnd) {
         if (!enabled) {
