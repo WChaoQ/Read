@@ -1,6 +1,7 @@
 package com.wchaoq.reader.ui
 
 import android.app.Activity
+import android.os.SystemClock
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
@@ -339,8 +340,12 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
             onPaper = { v -> vm.updateSetting { it.setPaper(v) } },
             onJustify = { v -> vm.updateSetting { it.setJustify(v) } },
             onVerticalScroll = { v ->
-                if (v != settings.verticalScroll) vm.prepareModeSwitch()
-                vm.updateSetting { it.setVerticalScroll(v) }
+                if (v != settings.verticalScroll) {
+                    // 先关闭设置面板，再切换布局；阅读器中的切换遮罩立即接管视觉反馈。
+                    showSettings = false
+                    vm.prepareModeSwitch()
+                    vm.updateSetting { it.setVerticalScroll(v) }
+                }
             },
             importedFonts = importedFonts,
             onCustomFont = onCustomFont,
@@ -418,12 +423,14 @@ internal fun EpubBlockReader(
     val bridgeHolder = remember { BridgeHolder() }
     var switchingMode by remember { mutableStateOf(false) }
     var previousVertical by remember { mutableStateOf(vertical) }
+    var switchStartedAt by remember { mutableStateOf(0L) }
 
     // 模式变化时显示独立的小型状态窗；分页模式必须等后台分页快照完成，
     // 且定位请求有机会执行后才撤下遮罩，避免短暂暴露旧布局/空哨兵页。
     LaunchedEffect(vertical) {
         if (previousVertical != vertical) {
             previousVertical = vertical
+            switchStartedAt = SystemClock.elapsedRealtime()
             switchingMode = true
         }
     }
@@ -658,9 +665,13 @@ internal fun EpubBlockReader(
 
             LaunchedEffect(vertical, ready, snapshotCurrent, pages, pageTarget, seek) {
                 if (!switchingMode || !ready || !snapshotCurrent || pages.isEmpty()) return@LaunchedEffect
-                // 等待同一轮组合中的锚点定位请求完成，再短暂保留提示，避免闪烁。
-                delay(220)
-                if (pageTarget == null) switchingMode = false
+                // 从用户点击时开始计时：即使重排很快，也至少展示 1.5 秒；
+                // 若分页/定位更慢，则等真实结果就绪且定位请求消费后再结束。
+                while (pageTarget != null) delay(16)
+                val elapsed = SystemClock.elapsedRealtime() - switchStartedAt
+                val remaining = (1_500L - elapsed).coerceAtLeast(0L)
+                if (remaining > 0L) delay(remaining)
+                if (ready && snapshotCurrent && pageTarget == null) switchingMode = false
             }
 
             if (switchingMode) {
