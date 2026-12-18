@@ -72,6 +72,8 @@ data class SeekTarget(
     val anchorBlock: Int = -1,
     val anchorOffset: Int = 0,
     val scrollFraction: Float = 0f,
+    /** Explicit user navigation overrides a pending chapter-boundary bridge. */
+    val force: Boolean = false,
 )
 
 class ReaderViewModel(
@@ -249,7 +251,7 @@ class ReaderViewModel(
      * 定位到某一章，但不替换正文列表。所有章节一直处于同一个 LazyColumn 中，
      * 因此普通手势滚动跨越章节边界时没有切章、重建或位置归零过程。
      */
-    fun openChapter(index: Int, restore: Boolean = false, scanDirection: Int = 1, anchorId: String? = null) {
+    fun openChapter(index: Int, restore: Boolean = false, scanDirection: Int = 1, anchorId: String? = null, forceSeek: Boolean = false) {
         val book = epub ?: return
         if (index !in book.chapters.indices || combinedBlocks.isEmpty()) return
 
@@ -301,7 +303,7 @@ class ReaderViewModel(
             progress = ((target + ratio) / book.chapters.size.coerceAtLeast(1)).coerceIn(0f, 1f),
         )
         // 同一份 combinedBlocks 保持不变；只发送定位请求，LazyColumn 本身不重建。
-        seekRequest = SeekTarget(ratio, globalAnchor, offset, fraction)
+        seekRequest = SeekTarget(ratio, globalAnchor, offset, fraction, force = forceSeek)
         persistSoon()
     }
 
@@ -318,7 +320,7 @@ class ReaderViewModel(
     }
 
     fun goToToc(item: TocItem) {
-        if (item.navigable) openChapter(item.chapterIndex, anchorId = item.fragment.takeIf { it.isNotBlank() })
+        if (item.navigable) openChapter(item.chapterIndex, anchorId = item.fragment.takeIf { it.isNotBlank() }, forceSeek = true)
     }
 
     fun consumeAnchor(): String? {
