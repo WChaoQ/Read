@@ -241,7 +241,8 @@ fun NativeReaderView(
     /** 恢复位置时首个可见项已滚出的比例（相对该项高度），用于还原页内偏移。 */
     targetScrollFraction: Float = 0f,
     targetPage: Int?,
-    onTargetConsumed: () -> Unit,
+    targetGeneration: Long,
+    onTargetConsumed: (Long) -> Unit,
     onPageChanged: (Int, Int) -> Unit,
     /** 高频滚动采样：页首内容锚点 + 页内比例，只写普通字段、不触发重组。 */
     onScrollSample: (Int, Int, Float) -> Unit = { _, _, _ -> },
@@ -360,6 +361,7 @@ fun NativeReaderView(
                 pageWidthPx = pageWidthPx,
                 marginPx = marginPx,
                 targetPage = targetPage,
+                targetGeneration = targetGeneration,
                 targetScrollFraction = targetScrollFraction,
                 itemHeightPx = itemHeightPx,
                 onTargetConsumed = onTargetConsumed,
@@ -381,6 +383,7 @@ fun NativeReaderView(
                 marginPx = marginPx,
                 initialPage = initialPage,
                 targetPage = targetPage,
+                targetGeneration = targetGeneration,
                 onTargetConsumed = onTargetConsumed,
                 onPageChanged = onPageChanged,
                 onScrollSample = onScrollSample,
@@ -457,7 +460,8 @@ private fun PagerReader(
     marginPx: Int,
     initialPage: Int,
     targetPage: Int?,
-    onTargetConsumed: () -> Unit,
+    targetGeneration: Long,
+    onTargetConsumed: (Long) -> Unit,
     onPageChanged: (Int, Int) -> Unit,
     onScrollSample: (Int, Int, Float) -> Unit,
     onTap: (Float, Float) -> Unit,
@@ -470,11 +474,14 @@ private fun PagerReader(
         pageCount = { pages.size },
     )
 
-    LaunchedEffect(targetPage, pages) {
+    LaunchedEffect(targetPage, targetGeneration, pages) {
         val target = targetPage ?: return@LaunchedEffect
-        val clamped = target.coerceIn(0, last)
-        if (pagerState.currentPage != clamped) pagerState.scrollToPage(clamped)
-        onTargetConsumed()
+        try {
+            val clamped = target.coerceIn(0, last)
+            if (pagerState.currentPage != clamped) pagerState.scrollToPage(clamped)
+        } finally {
+            onTargetConsumed(targetGeneration)
+        }
     }
 
     LaunchedEffect(pagerState, pages) {
@@ -526,9 +533,10 @@ private fun ContinuousReader(
     pageWidthPx: Int,
     marginPx: Int,
     targetPage: Int?,
+    targetGeneration: Long,
     targetScrollFraction: Float,
     itemHeightPx: Int,
-    onTargetConsumed: () -> Unit,
+    onTargetConsumed: (Long) -> Unit,
     onPageChanged: (Int, Int) -> Unit,
     onScrollSample: (Int, Int, Float) -> Unit,
     onTap: (Float, Float) -> Unit,
@@ -573,23 +581,29 @@ private fun ContinuousReader(
         return FlowEntry(blocks, Slice(blockIndex, 0, 0), "block:$blockIndex", block.kind)
     }
 
-    LaunchedEffect(targetPage, blocks, carryCount, targetScrollFraction) {
+    LaunchedEffect(targetPage, targetGeneration, blocks, carryCount, targetScrollFraction) {
         val target = targetPage ?: return@LaunchedEffect
         restoreOffsetReady = false
         val itemIndex = carryCount + target.coerceIn(0, last)
-        if (itemIndex in 0 until itemCount) {
-            val needsScroll = listState.firstVisibleItemIndex != itemIndex
-            pendingPageCallbackItem = itemIndex.takeIf { needsScroll }
-            pendingSampleCallbackItem = itemIndex.takeIf { needsScroll }
-            if (needsScroll) listState.scrollToItem(itemIndex)
-            if (targetScrollFraction > 0f) {
-                withFrameNanos { }
-                val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }?.size ?: 0
-                if (height > 0) listState.scrollToItem(itemIndex, (height * targetScrollFraction.coerceIn(0f, 0.95f)).roundToInt())
+        try {
+            if (itemIndex in 0 until itemCount) {
+                // Always issue the scroll: equal item indices can still have stale offsets,
+                // and a new generation must replay a repeated same-target request.
+                val needsItemChange = listState.firstVisibleItemIndex != itemIndex
+                pendingPageCallbackItem = itemIndex.takeIf { needsItemChange }
+                pendingSampleCallbackItem = itemIndex.takeIf { needsItemChange }
+                listState.scrollToItem(itemIndex)
+                if (targetScrollFraction > 0f) {
+                    withFrameNanos { }
+                    val height = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }?.size ?: 0
+                    if (height > 0) listState.scrollToItem(itemIndex, (height * targetScrollFraction.coerceIn(0f, 0.95f)).roundToInt())
+                }
             }
+        } finally {
+            // The owner validates this generation before clearing the request.
+            onTargetConsumed(targetGeneration)
         }
         restoreOffsetReady = true
-        onTargetConsumed()
     }
 
     LaunchedEffect(listState, blocks, carryCount) {
