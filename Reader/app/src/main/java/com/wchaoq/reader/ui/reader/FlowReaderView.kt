@@ -477,6 +477,15 @@ internal fun BlockView(
     val continuation = slice.start > 0
     val density = LocalDensity.current
     val textCoordinates = remember(slice.blockIndex, slice.start) { mutableStateOf<LayoutCoordinates?>(null) }
+    val latestTextLayout = remember(slice.blockIndex, slice.start) { mutableStateOf<TextLayoutResult?>(null) }
+    val reportTextCoordinates: (LayoutCoordinates) -> Unit = { coordinates ->
+        textCoordinates.value = coordinates
+        latestTextLayout.value?.let { onTextLayout?.invoke(slice.blockIndex, slice.start, it, coordinates) }
+    }
+    val reportTextLayout: (TextLayoutResult) -> Unit = { layout ->
+        latestTextLayout.value = layout
+        onTextLayout?.invoke(slice.blockIndex, slice.start, layout, textCoordinates.value)
+    }
 
     when (block.kind) {
         BlockKind.IMAGE -> {
@@ -573,8 +582,8 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.fillMaxWidth().onGloballyPositioned { textCoordinates.value = it },
-                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it, textCoordinates.value) },
+                    modifier = Modifier.fillMaxWidth().onGloballyPositioned { reportTextCoordinates(it) },
+                    onTextLayout = { reportTextLayout(it) },
                 )
             }
         }
@@ -603,8 +612,8 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.weight(1f).onGloballyPositioned { textCoordinates.value = it },
-                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it, textCoordinates.value) },
+                    modifier = Modifier.weight(1f).onGloballyPositioned { reportTextCoordinates(it) },
+                    onTextLayout = { reportTextLayout(it) },
                 )
             }
         }
@@ -632,8 +641,8 @@ internal fun BlockView(
                 androidx.compose.material3.Text(
                     text = text,
                     style = style.textStyle(block, continuation),
-                    modifier = Modifier.weight(1f).onGloballyPositioned { textCoordinates.value = it },
-                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it, textCoordinates.value) },
+                    modifier = Modifier.weight(1f).onGloballyPositioned { reportTextCoordinates(it) },
+                    onTextLayout = { reportTextLayout(it) },
                 )
             }
         }
@@ -648,8 +657,8 @@ internal fun BlockView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = style.insetLeft(block), end = style.insetRight(block))
-                    .onGloballyPositioned { textCoordinates.value = it },
-                onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it, textCoordinates.value) },
+                    .onGloballyPositioned { reportTextCoordinates(it) },
+                onTextLayout = { reportTextLayout(it) },
             )
         }
     }
