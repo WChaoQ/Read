@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -466,6 +467,7 @@ internal fun BlockView(
     pageWidthPx: Int,
     imageLoader: (String, Int) -> Bitmap?,
     continuousMode: Boolean = false,
+    onTextLayout: ((Int, Int, TextLayoutResult) -> Unit)? = null,
 ) {
     val continuation = slice.start > 0
     val density = LocalDensity.current
@@ -566,6 +568,7 @@ internal fun BlockView(
                     text = text,
                     style = style.textStyle(block, continuation),
                     modifier = Modifier.fillMaxWidth(),
+                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it) },
                 )
             }
         }
@@ -595,6 +598,7 @@ internal fun BlockView(
                     text = text,
                     style = style.textStyle(block, continuation),
                     modifier = Modifier.weight(1f),
+                    onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it) },
                 )
             }
         }
@@ -637,6 +641,7 @@ internal fun BlockView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = style.insetLeft(block), end = style.insetRight(block)),
+                onTextLayout = { onTextLayout?.invoke(slice.blockIndex, slice.start, it) },
             )
         }
     }
