@@ -60,7 +60,7 @@ class ReaderDocument(
 
     fun indexOfAnchor(anchor: String, start: Int = 0, end: Int = blocks.size): Int {
         val indexed = blocks as? AnchorIndexedBlocks ?: return -1
-        return indexed.indexOfAnchor(anchor).takeIf { it in start until end } ?: -1
+        return indexed.indexOfAnchor(anchor, start, end)
     }
 
     companion object {
@@ -70,20 +70,26 @@ class ReaderDocument(
 
 /** Immutable block list with a prebuilt anchor index; lookup never scans the book on UI. */
 internal interface AnchorIndexedBlocks : List<Block> {
-    fun indexOfAnchor(anchor: String): Int
+    fun indexOfAnchor(anchor: String, start: Int = 0, end: Int = size): Int
 }
 
 private class AnchorIndexedBlocksImpl(
     private val source: List<Block>,
 ) : AbstractList<Block>(), AnchorIndexedBlocks {
-    private val anchorToIndex: Map<String, Int> = buildMap {
+    // EPUB fragment IDs are chapter-scoped in practice and may repeat across chapters.
+    // Retain every occurrence so a chapter-local lookup resolves the right copy.
+    private val anchorToIndices: Map<String, List<Int>> = buildMap<String, MutableList<Int>> {
         source.forEachIndexed { index, block ->
             val anchor = block.anchor
-            if (!anchor.isNullOrBlank() && !containsKey(anchor)) put(anchor, index)
+            if (!anchor.isNullOrBlank()) getOrPut(anchor) { mutableListOf() }.add(index)
         }
-    }
+    }.mapValues { (_, indices) -> indices.toList() }
 
     override val size: Int get() = source.size
     override fun get(index: Int): Block = source[index]
-    override fun indexOfAnchor(anchor: String): Int = anchorToIndex[anchor] ?: -1
+    override fun indexOfAnchor(anchor: String, start: Int, end: Int): Int {
+        val indices = anchorToIndices[anchor] ?: return -1
+        val insertion = indices.binarySearch(start).let { if (it >= 0) it else -it - 1 }
+        return indices.getOrNull(insertion)?.takeIf { it < end } ?: -1
+    }
 }
