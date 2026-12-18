@@ -155,6 +155,19 @@ internal fun ContinuousReader(
         }
     }
     var viewportCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Display text length is queried on every scroll sample. Memoize only a bounded
+    // working set so long books do not retain a second full-book string/index structure.
+    val displayLengths = remember(blocks, style) {
+        object : LinkedHashMap<Int, Int>(320, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Int>?): Boolean =
+                size > 256
+        }
+    }
+    fun displayLengthAt(blockIndex: Int, block: Block): Int =
+        displayLengths[blockIndex] ?: style.display(block, false).length.also {
+            displayLengths[blockIndex] = it
+        }
+
     val itemCount = carryCount + blocks.size
     var restoreOffsetReady by remember(blocks) { mutableStateOf(false) }
     // Keep position callbacks suppressed until the LazyColumn has actually reached a
@@ -264,7 +277,7 @@ internal fun ContinuousReader(
             val block = entry?.let { it.blocks.getOrNull(it.slice.blockIndex) }
             // LazyColumn 的 itemFraction 是块内垂直位置的稳定近似。
             // 将其映射到字符偏移，供切换到分页模式时定位到同一段落的相近位置。
-            val displayLength = if (block != null) style.display(block, false).length else 0
+            val displayLength = if (block != null && entry != null && entry.slice.blockIndex in blocks.indices) displayLengthAt(entry.slice.blockIndex, block) else 0
             val measuredLayout = entry?.slice?.blockIndex?.let { textLayouts[it] }
             val viewport = viewportCoordinates
             val textCoordinates = measuredLayout?.third
