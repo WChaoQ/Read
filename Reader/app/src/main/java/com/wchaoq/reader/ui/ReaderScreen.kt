@@ -445,9 +445,19 @@ internal fun EpubBlockReader(
             ) {
                 // 同一章内分页结果被替换 = 字号 / 行距 / 边距等样式改变。
                 // 用重排前记录的内容锚点找回同一行，并原样还原页内比例。
-                val relocated = relocateOnRelayout(
-                    pages, relayout.blockIndex, relayout.offset, relayout.fraction
-                )
+                val relocated = if (vertical) {
+                    // 切回连续模式：offset 是切换前记录的块内字符位置，
+                    // 将它换算成 LazyColumn item 的归一化偏移，避免总回到段落开头。
+                    val textLength = blocks.getOrNull(relayout.blockIndex)?.text?.length ?: 0
+                    val fraction = if (textLength > 0) {
+                        relayout.offset.toFloat() / textLength.toFloat()
+                    } else {
+                        relayout.fraction
+                    }
+                    relayout.blockIndex to fraction.coerceIn(0f, 0.98f)
+                } else {
+                    relocateOnRelayout(pages, relayout.blockIndex, relayout.offset, relayout.fraction)
+                }
                 if (relocated != null) {
                     relayout.suppress = true
                     relayout.targetPage = relocated.first
