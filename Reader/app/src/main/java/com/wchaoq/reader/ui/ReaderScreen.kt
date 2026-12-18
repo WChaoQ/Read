@@ -422,6 +422,8 @@ internal fun EpubBlockReader(
     val flipRef = remember { FlipRef() }
     val bridgeHolder = remember { BridgeHolder() }
     var switchingMode by remember { mutableStateOf(false) }
+    // 切换期间保留本次 seek 的待消费状态；pageTarget == null 本身不代表定位完成。
+    var switchSeekPending by remember { mutableStateOf(false) }
     var previousVertical by remember { mutableStateOf(vertical) }
     var switchStartedAt by remember { mutableStateOf(0L) }
 
@@ -431,6 +433,7 @@ internal fun EpubBlockReader(
         if (previousVertical != vertical) {
             previousVertical = vertical
             switchStartedAt = SystemClock.elapsedRealtime()
+            switchSeekPending = seek != null
             switchingMode = true
         }
     }
@@ -448,6 +451,8 @@ internal fun EpubBlockReader(
         // 渲染始终使用快照自带的块，与页一一对应，切章时不会出现「新块 + 旧页」残留帧
         val shownBlocks = snapshot.blocks
         val ready = snapshot.complete
+        // 连续模式不需要分页；左右模式必须等真实 Slice 页面发布，空哨兵页不算就绪。
+        val pagesReady = vertical || blocks.isEmpty() || pages.any { it.slices.isNotEmpty() }
         // 快照是否已追上当前章节：切章排版期间显示的仍是上一章，
         // 此时绝不能拿新章的定位请求去移动旧章阅读器（这正是「跳变」的来源之一）
         val snapshotCurrent = shownBlocks === blocks
@@ -539,13 +544,13 @@ internal fun EpubBlockReader(
         // 优先用持久化的内容锚点（与本次分页页数无关），失效时才回退到页比例。
         // key 用 pages 引用而不是 pages.size：新分页的页数恰好与旧版相同时
         // 也必须重新触发定位，否则 seek 会被漏掉（旧实现在这里丢过位置）。
-        LaunchedEffect(seek, ready, pages, snapshot.chapterId) {
-            if (!ready || !snapshotCurrent || pages.isEmpty()) return@LaunchedEffect
+        LaunchedEffect(seek, ready, pages, snapshot.chapterId, pagesReady) {
+            if (!ready || !snapshotCurrent || pages.isEmpty() || !pagesReady) return@LaunchedEffect
             // 切到分页模式时空哨兵页只是后台排版期间的过渡状态；
             // 不消费定位请求，等真实分页到达后再按内容锚点定位。
-            if (!vertical && pages.none { it.slices.isNotEmpty() }) return@LaunchedEffect
             val target = seek ?: return@LaunchedEffect
             onSeekConsumed()
+            switchSeekPending = false
             // 向后续翻时衔接页已把列表停在切章前的画面，不能再跳到新章第 0 页
             if (bridgeHolder.value != null && target.ratio <= 0.001f) return@LaunchedEffect
             val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
@@ -627,7 +632,7 @@ internal fun EpubBlockReader(
                 onScrollSample = { b, o, f ->
                     // 定位进行中不上报：此时列表还停在旧索引，用新分页算出的锚点是错的，
                     // 既会污染重排位置快照，也会把错误的锚点写进退出时落盘的进度。
-                    if (!relayout.suppress) {
+                    if (!relayout.suppress && !switchingMode) {
                         relayout.blockIndex = b
                         relayout.offset = o
                         relayout.fraction = f
@@ -663,15 +668,17 @@ internal fun EpubBlockReader(
                 modifier = Modifier.fillMaxSize().padding(vertical = 10.dp),
             )
 
-            LaunchedEffect(vertical, ready, snapshotCurrent, pages, pageTarget, seek) {
-                if (!switchingMode || !ready || !snapshotCurrent || pages.isEmpty()) return@LaunchedEffect
-                // 从用户点击时开始计时：即使重排很快，也至少展示 1.5 秒；
-                // 若分页/定位更慢，则等真实结果就绪且定位请求消费后再结束。
+            LaunchedEffect(vertical, ready, snapshotCurrent, pages, pagesReady, pageTarget, seek, switchSeekPending) {
+                // 不允许把连续模式遗留的空哨兵页当作分页完成；同时确认本次 seek 已消费。
+                if (!switchingMode || !ready || !snapshotCurrent || pages.isEmpty() || !pagesReady || switchSeekPending) return@LaunchedEffect
+                // 从切换开始至少展示 1.5 秒；分页和定位更慢时则继续等待真实完成。
                 while (pageTarget != null) delay(16)
                 val elapsed = SystemClock.elapsedRealtime() - switchStartedAt
                 val remaining = (1_500L - elapsed).coerceAtLeast(0L)
                 if (remaining > 0L) delay(remaining)
-                if (ready && snapshotCurrent && pageTarget == null) switchingMode = false
+                if (ready && snapshotCurrent && pagesReady && !switchSeekPending && pageTarget == null) {
+                    switchingMode = false
+                }
             }
 
             if (switchingMode) {
