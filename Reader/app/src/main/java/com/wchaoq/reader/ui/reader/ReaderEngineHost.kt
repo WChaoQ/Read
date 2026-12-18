@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package com.wchaoq.reader.ui.reader
 
 import android.graphics.Bitmap
