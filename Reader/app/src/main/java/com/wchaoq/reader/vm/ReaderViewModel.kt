@@ -212,10 +212,22 @@ class ReaderViewModel(
         val starts = ArrayList<Int>(bookFile.chapters.size)
         val ends = ArrayList<Int>(bookFile.chapters.size)
         val all = ArrayList<com.wchaoq.reader.format.Block>()
-        // Parse a few chapters concurrently: the full block stream is currently needed
-        // for global anchors and continuous scrolling, so bounded parallelism shortens
-        // startup without creating one coroutine per chapter or an unbounded memory spike.
-        val parseConcurrency = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        // Parse chapters in bounded batches. The full block stream is currently needed
+        // for global anchors and one continuous LazyColumn, so we cannot discard old blocks;
+        // adapt concurrency to the VM heap instead to avoid multiplying large XHTML/Block
+        // working sets on low-memory devices. No coroutine is created per book chapter.
+        val runtime = Runtime.getRuntime()
+        val heapBudget = runtime.maxMemory()
+        val memoryConcurrency = when {
+            heapBudget < 256L * 1024L * 1024L -> 1
+            heapBudget < 512L * 1024L * 1024L -> 2
+            else -> 4
+        }
+        val parseConcurrency = minOf(
+            runtime.availableProcessors().coerceAtLeast(1),
+            memoryConcurrency,
+            bookFile.chapters.size.coerceAtLeast(1),
+        ).coerceAtLeast(1)
         val parseDispatcher = Dispatchers.IO.limitedParallelism(parseConcurrency)
         bookFile.chapters.indices.chunked(parseConcurrency).forEach { batch ->
             val parsedBatch = coroutineScope {
