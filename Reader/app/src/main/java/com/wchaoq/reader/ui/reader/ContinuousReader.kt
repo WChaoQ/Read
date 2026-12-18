@@ -334,9 +334,12 @@ internal fun ContinuousReader(
                 if (block.kind != BlockKind.IMAGE || block.rawContent != null) return@mapNotNull null
                 block.imagePath?.takeIf { it.isNotBlank() }?.let { it to index }
             }
+            // Keep image prefetch proportional to the device heap: large books often
+            // contain full-page scans, and decoding too many ahead can evict visible images.
+            val lowMemory = Runtime.getRuntime().maxMemory() < 512L * 1024L * 1024L
             val selected = (
-                nearby.filter { it.second < first }.asReversed().take(2) +
-                    nearby.filter { it.second > lastVisible }.take(5)
+                nearby.filter { it.second < first }.asReversed().take(if (lowMemory) 1 else 2) +
+                    nearby.filter { it.second > lastVisible }.take(if (lowMemory) 2 else 5)
                 ).distinctBy { it.first }
             val targetWidth = contentWidthPx.coerceAtLeast(64)
             withContext(Dispatchers.IO) {
