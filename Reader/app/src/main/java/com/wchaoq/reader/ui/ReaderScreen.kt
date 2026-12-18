@@ -231,6 +231,8 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
                 EpubReaderView(
                     blocks = vm.doc.blocks,
                     chapterStartIndices = vm.chapterStartBlockIndices,
+                    activeChapterStart = vm.activeChapterStartBlock,
+                    activeChapterEnd = vm.activeChapterEndBlock,
                     style = style,
                     vertical = settings.verticalScroll,
                     seek = vm.seekRequest,
@@ -394,6 +396,8 @@ private class RelayoutMemo {
 internal fun EpubBlockReader(
     blocks: List<Block>,
     chapterStartIndices: Set<Int> = emptySet(),
+    activeChapterStart: Int = 0,
+    activeChapterEnd: Int = blocks.size,
     style: ReaderStyle,
     vertical: Boolean,
     seek: SeekTarget?,
@@ -446,6 +450,8 @@ internal fun EpubBlockReader(
             blocks, style, widthPx, heightPx,
             enabled = !vertical,
             chapterStartIndices = chapterStartIndices,
+            activeChapterStart = activeChapterStart,
+            activeChapterEnd = activeChapterEnd,
         )
         val pages = snapshot.pages
         // 渲染始终使用快照自带的块，与页一一对应，切章时不会出现「新块 + 旧页」残留帧
