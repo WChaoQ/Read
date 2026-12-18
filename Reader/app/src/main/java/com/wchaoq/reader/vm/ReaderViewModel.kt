@@ -120,6 +120,8 @@ class ReaderViewModel(
         private set
 
     private var epub: EpubBook? = null
+    private var chapterPrefetchJob: Job? = null
+    private var prefetchedChapter = -1
     /** 全书内容与章节边界作为一个不可拆分的文档快照发布，所有引擎共用全书 block 坐标。 */
     private var readerDocument: ReaderDocument = ReaderDocument.Empty
     private val combinedBlocks get() = readerDocument.blocks
@@ -207,49 +209,36 @@ class ReaderViewModel(
     private suspend fun loadEpub(book: Book, bookFile: EpubBook) {
         epub = bookFile
 
-        // 以两个章节为一批并行解压/解析：缩短长篇 EPUB 的等待时间，同时限制
-        // 峰值临时内存。批次处理避免把整本书的章节 List 全部暂存在中间集合。
-        val starts = ArrayList<Int>(bookFile.chapters.size)
-        val ends = ArrayList<Int>(bookFile.chapters.size)
-        val all = ArrayList<com.wchaoq.reader.format.Block>()
-        // Parse chapters in bounded batches. The full block stream is currently needed
-        // for global anchors and one continuous LazyColumn, so we cannot discard old blocks;
-        // adapt concurrency to the VM heap instead to avoid multiplying large XHTML/Block
-        // working sets on low-memory devices. No coroutine is created per book chapter.
-        val runtime = Runtime.getRuntime()
-        val heapBudget = runtime.maxMemory()
-        val memoryConcurrency = when {
-            heapBudget < 256L * 1024L * 1024L -> 1
-            heapBudget < 512L * 1024L * 1024L -> 2
-            else -> 4
-        }
-        val parseConcurrency = minOf(
-            runtime.availableProcessors().coerceAtLeast(1),
-            memoryConcurrency,
-            bookFile.chapters.size.coerceAtLeast(1),
-        ).coerceAtLeast(1)
-        val parseDispatcher = Dispatchers.IO.limitedParallelism(parseConcurrency)
-        bookFile.chapters.indices.chunked(parseConcurrency).forEach { batch ->
-            val parsedBatch = coroutineScope {
-                batch.map { chapterIndex ->
-                    async(parseDispatcher) { bookFile.chapterBlocks(chapterIndex) }
-                }.awaitAll()
+        // First build a lightweight global index. Chapter bodies are parsed one at a time;
+        // EpubBook's bounded LRU retains only the active chapter and its neighbors.
+        val chapterCounts = ArrayList<Int>(bookFile.chapters.size)
+        bookFile.chapters.indices.forEach { chapterIndex ->
+            val count = withContext(Dispatchers.IO) {
+                bookFile.chapterBlocks(chapterIndex).size
             }
-            parsedBatch.forEach { chapterBlocks ->
-                starts += all.size
-                all.addAll(chapterBlocks)
-                ends += all.size
-            }
+            chapterCounts += count
         }
-        // ArrayList 后续不再修改，直接作为只读 List 使用，避免 all.toList() 再复制
-        // 全书所有 Block 的引用数组（长篇书籍可节省一整份 O(块数) 指针数组）。
-        // Publish content and chapter coordinates atomically. A renderer can never observe
-        // new blocks paired with old chapter ranges during a chapter/document replacement.
+        val starts = ArrayList<Int>(chapterCounts.size)
+        val ends = ArrayList<Int>(chapterCounts.size)
+        var totalBlocks = 0
+        chapterCounts.forEach { count ->
+            starts += totalBlocks
+            totalBlocks += count
+            ends += totalBlocks
+        }
+        val windowedBlocks = ChapterBlockList(chapterCounts) { chapterIndex ->
+            bookFile.chapterBlocks(chapterIndex)
+        }
         readerDocument = ReaderDocument(
-            blocks = all,
+            blocks = windowedBlocks,
             chapterStarts = starts,
             chapterEnds = ends,
         )
+
+        val index = book.chapterIndex.coerceIn(0, (bookFile.chapters.size - 1).coerceAtLeast(0))
+        // Warm the restore target before publishing the reader as ready. Adjacent chapters
+        // are then prefetched asynchronously, without retaining the whole book.
+        withContext(Dispatchers.IO) { bookFile.chapterBlocks(index) }
 
         val fallback = bookFile.chapters.mapIndexed { index, chapter ->
             TocItem(title = chapter.title, level = 0, anchor = "ch$index", chapterIndex = index)
@@ -426,6 +415,8 @@ class ReaderViewModel(
         // UI samples and all in-memory navigation use one coordinate system: full-book indices.
         // Conversion to the legacy chapter-local persisted field happens only at the storage edge.
         lastPosition = ReaderPosition(block, offset, fraction).normalized()
+        val chapter = readerDocument.chapterIndexForBlock(block)
+        if (chapter >= 0 && chapter != prefetchedChapter) prefetchChapterWindow(chapter)
     }
 
     fun seekTo(ratio: Float, animated: Boolean = true) {
@@ -445,6 +436,25 @@ class ReaderViewModel(
 
     fun imageBytes(path: String): ByteArray? {
         return runCatching { epub?.readImage(path) }.getOrNull()
+    }
+
+    /**
+     * Keep a three-chapter working set around the reading position. Parsing runs on IO;
+     * EpubBook's access-ordered LRU evicts chapters as the window moves.
+     */
+    private fun prefetchChapterWindow(center: Int) {
+        val book = epub ?: return
+        if (center !in book.chapters.indices || center == prefetchedChapter) return
+        prefetchedChapter = center
+        chapterPrefetchJob?.cancel()
+        chapterPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            val candidates = listOf(center, center - 1, center + 1)
+                .filter { it in book.chapters.indices }
+            for (chapter in candidates) {
+                if (!kotlin.coroutines.coroutineContext.isActive) break
+                book.chapterBlocks(chapter)
+            }
+        }
     }
 
     /** Convert the runtime full-book anchor to the legacy chapter-local storage format. */
@@ -551,6 +561,9 @@ class ReaderViewModel(
     fun releaseSession() {
         loadJob?.cancel()
         persistJob?.cancel()
+        chapterPrefetchJob?.cancel()
+        chapterPrefetchJob = null
+        prefetchedChapter = -1
         loadJob = null
         persistJob = null
 
