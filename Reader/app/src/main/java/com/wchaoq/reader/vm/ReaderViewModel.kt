@@ -226,6 +226,8 @@ class ReaderViewModel(
         }
         val toc = bookFile.tocItems.ifEmpty { fallback }
         val index = book.chapterIndex.coerceIn(0, (bookFile.chapters.size - 1).coerceAtLeast(0))
+        // Publish parsed content before clearing loading, avoiding a transient empty-reader frame.
+        doc = RichDoc(blocks = combinedBlocks, title = bookFile.title)
         state = state.copy(
             toc = toc,
             chapterTitles = bookFile.chapters.map { it.title },
@@ -235,7 +237,6 @@ class ReaderViewModel(
             book = book,
             progress = book.progress,
         )
-        doc = RichDoc(blocks = combinedBlocks, title = bookFile.title)
         lastPosition = ReaderPosition(
             blockIndex = book.anchorBlock,
             characterOffset = book.anchorOffset,

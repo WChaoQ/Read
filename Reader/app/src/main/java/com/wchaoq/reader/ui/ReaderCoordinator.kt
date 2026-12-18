@@ -1,7 +1,6 @@
 package com.wchaoq.reader.ui
 
 import android.app.Activity
-import android.os.SystemClock
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
@@ -171,14 +170,12 @@ internal fun ReaderCoordinator(
     // 切换期间保留本次 seek 的待消费状态；pageTarget == null 本身不代表定位完成。
     var switchSeekPending by remember { mutableStateOf(false) }
     var previousVertical by remember { mutableStateOf(vertical) }
-    var switchStartedAt by remember { mutableStateOf(0L) }
 
     // 模式变化时显示独立的小型状态窗；分页模式必须等后台分页快照完成，
     // 且定位请求有机会执行后才撤下遮罩，避免短暂暴露旧布局/空哨兵页。
     LaunchedEffect(vertical) {
         if (previousVertical != vertical) {
             previousVertical = vertical
-            switchStartedAt = SystemClock.elapsedRealtime()
             switchSeekPending = seek != null
             switchingMode = true
         }
@@ -296,7 +293,7 @@ internal fun ReaderCoordinator(
         // 优先用持久化的内容锚点（与本次分页页数无关），失效时才回退到页比例。
         // key 用 pages 引用而不是 pages.size：新分页的页数恰好与旧版相同时
         // 也必须重新触发定位，否则 seek 会被漏掉（旧实现在这里丢过位置）。
-        LaunchedEffect(seek, vertical, ready, pages, snapshot.chapterId, pagesReady) {
+        LaunchedEffect(seek, vertical, ready, pages, snapshot.chapterId, snapshotCurrent, activeChapterStart, activeChapterEnd, pagesReady) {
             if (!ready || !snapshotCurrent || pages.isEmpty() || !pagesReady) return@LaunchedEffect
             // 切到分页模式时空哨兵页只是后台排版期间的过渡状态；
             // 不消费定位请求，等真实分页到达后再按内容锚点定位。
@@ -455,38 +452,12 @@ internal fun ReaderCoordinator(
             LaunchedEffect(vertical, ready, snapshotCurrent, pages, pagesReady, pageTarget, seek, switchSeekPending) {
                 // 不允许把连续模式遗留的空哨兵页当作分页完成；同时确认本次 seek 已消费。
                 if (!switchingMode || !ready || !snapshotCurrent || pages.isEmpty() || !pagesReady || switchSeekPending) return@LaunchedEffect
-                // 从切换开始至少展示 1.5 秒；分页和定位更慢时则继续等待真实完成。
-                while (pageTarget != null) delay(16)
-                val elapsed = SystemClock.elapsedRealtime() - switchStartedAt
-                val remaining = (1_500L - elapsed).coerceAtLeast(0L)
-                if (remaining > 0L) delay(remaining)
+                // 只在目标引擎就绪并完成定位后释放采样冻结，不再显示遮罩或强制等待。
                 if (ready && snapshotCurrent && pagesReady && !switchSeekPending && pageTarget == null) {
                     switchingMode = false
                 }
             }
 
-            if (switchingMode) {
-                Box(
-                    Modifier.fillMaxSize().background(style.surface.copy(alpha = 0.38f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(style.surface)
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = style.accent,
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text("正在切换阅读方式…", color = style.ink, fontSize = 13.sp)
-                    }
-                }
-            }
         }
     }
 }
