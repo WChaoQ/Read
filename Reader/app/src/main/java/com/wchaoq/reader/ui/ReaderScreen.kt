@@ -461,7 +461,7 @@ internal fun EpubBlockReader(
         val pagesReady = vertical || blocks.isEmpty() || pages.any { it.slices.isNotEmpty() }
         // 快照是否已追上当前章节：切章排版期间显示的仍是上一章，
         // 此时绝不能拿新章的定位请求去移动旧章阅读器（这正是「跳变」的来源之一）
-        val snapshotCurrent = shownBlocks === blocks
+        val snapshotCurrent = shownBlocks === blocks && snapshot.chapterStart == activeChapterStart
 
         // ---- 样式重排保持位置 ----
         // 刻意放在组合阶段同步执行：它一定早于子组合（LazyColumn / Pager）里
@@ -506,7 +506,7 @@ internal fun EpubBlockReader(
 
         // 切章瞬间：把续翻手势捕获到的「旧章末尾画面」交给新章列表复现。
         // 仅「连续滚动 + 向后续翻」启用；目录/书签跳章仍直接落到目标位置。
-        LaunchedEffect(blocks) {
+        LaunchedEffect(blocks, snapshot.chapterStart) {
             bridgeHolder.value = if (vertical && flipRef.forward) flipRef.bridge else null
             flipRef.forward = false
             flipRef.bridge = null
@@ -561,8 +561,8 @@ internal fun EpubBlockReader(
             if (bridgeHolder.value != null && target.ratio <= 0.001f) return@LaunchedEffect
             val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
             pageTarget = if (vertical) {
-                target.anchorBlock.takeIf { it in blocks.indices }
-                    ?: resolveContinuousTargetBlock(blocks.size, target.ratio)
+                target.anchorBlock.takeIf { it in activeChapterStart until activeChapterEnd }
+                    ?: (activeChapterStart + resolveContinuousTargetBlock(activeChapterEnd - activeChapterStart, target.ratio))
             } else if (byAnchor >= 0) {
                 byAnchor
             } else {
@@ -573,14 +573,14 @@ internal fun EpubBlockReader(
 
         // 阅读器实例创建时的起始页：切章瞬间直接落到目标页
         // （下一章开头 / 上一章末页），不再先显示第 0 页再动画跳过去
-        val initialPage = remember(snapshot.chapterId, vertical, pages) {
+        val initialPage = remember(snapshot.chapterId, snapshot.chapterStart, vertical, pages) {
             val target = seek
             when {
                 target != null -> {
                     val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
                     if (vertical || pages.none { it.slices.isNotEmpty() }) {
-                        target.anchorBlock.takeIf { it in blocks.indices }
-                            ?: resolveContinuousTargetBlock(blocks.size, target.ratio)
+                        target.anchorBlock.takeIf { it in activeChapterStart until activeChapterEnd }
+                            ?: (activeChapterStart + resolveContinuousTargetBlock(activeChapterEnd - activeChapterStart, target.ratio))
                     } else {
                         byAnchor.takeIf { it >= 0 }
                             ?: (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
@@ -610,7 +610,7 @@ internal fun EpubBlockReader(
 
         // chapterId 仅在切换章节时变化：阅读器状态随章重建并一次定位到位；
         // 调整字号/行距不改变它，滚动位置得以保留
-        key(snapshot.chapterId, vertical) {
+        key(snapshot.chapterId, snapshot.chapterStart, vertical) {
             // 只在章节重建时取出衔接页；调字号/行距不重算，滚动位置得以保留
             val activeBridge = remember(snapshot.chapterId) { bridgeHolder.value }
             NativeReaderView(
