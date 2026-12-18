@@ -484,7 +484,7 @@ internal fun EpubBlockReader(
                 val relocated = if (vertical) {
                     // 切回连续模式：offset 是切换前记录的块内字符位置，
                     // 将它换算成 LazyColumn item 的归一化偏移，避免总回到段落开头。
-                    val textLength = blocks.getOrNull(relayout.blockIndex)?.text?.length ?: 0
+                    val textLength = blocks.getOrNull(relayout.blockIndex)?.let { style.display(it, false).length } ?: 0
                     val fraction = if (textLength > 0) {
                         relayout.offset.toFloat() / textLength.toFloat()
                     } else {
