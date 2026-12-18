@@ -102,8 +102,6 @@ class ReaderViewModel(
         private set
 
     private var epub: EpubBook? = null
-    private var chapterPrefetchJob: Job? = null
-    private var prefetchedChapter = -1
     /** 全书内容与章节边界作为一个不可拆分的文档快照发布，所有引擎共用全书 block 坐标。 */
     private var readerDocument: ReaderDocument = ReaderDocument.Empty
     private val combinedBlocks get() = readerDocument.blocks
@@ -221,11 +219,6 @@ class ReaderViewModel(
             chapterStarts = starts,
             chapterEnds = ends,
         )
-
-        val restoreIndex = book.chapterIndex.coerceIn(0, (bookFile.chapters.size - 1).coerceAtLeast(0))
-        // Warm the restore target before publishing the reader as ready. Adjacent chapters
-        // are then prefetched asynchronously, without retaining the whole book.
-        withContext(Dispatchers.IO) { bookFile.chapterBlocks(restoreIndex) }
 
         val fallback = bookFile.chapters.mapIndexed { index, chapter ->
             TocItem(title = chapter.title, level = 0, anchor = "ch$index", chapterIndex = index)
@@ -401,20 +394,7 @@ class ReaderViewModel(
         // UI samples and all in-memory navigation use one coordinate system: full-book indices.
         // Conversion to the legacy chapter-local persisted field happens only at the storage edge.
         lastPosition = ReaderPosition(block, offset, fraction).normalized()
-        val chapter = readerDocument.chapterIndexForBlock(block)
-        if (chapter >= 0) {
-            // Start loading the next chapter before the LazyColumn reaches its first
-            // item. Triggering prefetch only after the chapter boundary is crossed is
-            // too late: ChapterBlockList.get() is synchronous and a cache miss there
-            // would decompress/parse XHTML on the UI thread during item composition.
-            val chapterStart = chapterStarts[chapter]
-            val chapterEnd = chapterEnds[chapter]
-            val prefetchTarget = if (
-                chapter + 1 < chapterStarts.size &&
-                block >= (chapterEnd - PREFETCH_AHEAD_BLOCKS).coerceAtLeast(chapterStart)
-            ) chapter + 1 else chapter
-            // Chapter bodies are already retained in the immutable document snapshot.
-        }
+        // All blocks are already resident in ReaderDocument; sampling does no I/O.
     }
 
     fun seekTo(ratio: Float, animated: Boolean = true) {
@@ -543,9 +523,6 @@ class ReaderViewModel(
     fun releaseSession() {
         loadJob?.cancel()
         persistJob?.cancel()
-        chapterPrefetchJob?.cancel()
-        chapterPrefetchJob = null
-        prefetchedChapter = -1
         loadJob = null
         persistJob = null
 

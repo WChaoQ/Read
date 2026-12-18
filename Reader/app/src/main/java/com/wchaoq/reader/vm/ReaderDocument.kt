@@ -3,8 +3,8 @@ package com.wchaoq.reader.vm
 import com.wchaoq.reader.format.Block
 
 /**
- * Lightweight full-book index. The list facade keeps global block coordinates stable,
- * while chapter bodies are resolved through a bounded chapter cache on demand.
+ * Full-book in-memory snapshot. Blocks are parsed off the UI thread before publication,
+ * and all random access is side-effect-free with stable global coordinates.
  */
 class ReaderDocument(
     blocks: List<Block>,
@@ -67,43 +67,6 @@ class ReaderDocument(
         val Empty = ReaderDocument(emptyList(), emptyList(), emptyList())
     }
 }
-
-/**
- * Random-access full-book block coordinates backed by chapter-sized values.
- * Only the provider's bounded cache owns parsed chapter blocks; this list stores
- * chapter counts and prefix offsets, never a second all-book Block reference array.
- */
-internal class ChapterBlockList(
-    private val chapterCounts: List<Int>,
-    private val loadChapter: (Int) -> List<Block>,
-) : AbstractList<Block>() {
-    private val starts = IntArray(chapterCounts.size + 1).also { offsets ->
-        chapterCounts.forEachIndexed { index, count ->
-            require(count >= 0)
-            offsets[index + 1] = offsets[index] + count
-        }
-    }
-
-    override val size: Int get() = starts.lastOrNull() ?: 0
-
-    override fun get(index: Int): Block {
-        if (index !in 0 until size) throw IndexOutOfBoundsException("block=$index size=$size")
-        var low = 0
-        var high = chapterCounts.lastIndex
-        while (low <= high) {
-            val mid = (low + high) ushr 1
-            when {
-                index < starts[mid] -> high = mid - 1
-                index >= starts[mid + 1] -> low = mid + 1
-                else -> return loadChapter(mid).getOrElse(index - starts[mid]) {
-                    throw IndexOutOfBoundsException("Chapter $mid changed while reading block $index")
-                }
-            }
-        }
-        throw IndexOutOfBoundsException("No chapter for block $index")
-    }
-}
-
 
 /** Immutable block list with a prebuilt anchor index; lookup never scans the book on UI. */
 internal interface AnchorIndexedBlocks : List<Block> {
