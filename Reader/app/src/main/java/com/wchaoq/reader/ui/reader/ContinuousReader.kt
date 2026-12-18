@@ -186,7 +186,7 @@ internal fun ContinuousReader(
         if (index < carryCount) return carryEntries[index]
         val blockIndex = index - carryCount
         val block = blocks.getOrNull(blockIndex) ?: return null
-        return FlowEntry(blocks, Slice(blockIndex, 0, 0), "block:$blockIndex", block.kind)
+        return FlowEntry(blocks, Slice(blockIndex, 0, 0), blockIndex, block.kind)
     }
 
     LaunchedEffect(targetPage, targetGeneration, blocks, carryCount, targetScrollFraction, targetCharacterOffset) {

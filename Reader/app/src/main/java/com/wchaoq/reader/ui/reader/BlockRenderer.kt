@@ -99,7 +99,7 @@ import kotlin.math.roundToInt
 internal data class FlowEntry(
     val blocks: List<Block>,
     val slice: Slice,
-    val key: String,
+    val key: Any,
     val kind: BlockKind,
 )
 
