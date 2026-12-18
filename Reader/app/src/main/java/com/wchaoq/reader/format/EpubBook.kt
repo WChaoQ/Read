@@ -26,8 +26,8 @@ class EpubBook private constructor(
     private val chapterLocks = ConcurrentHashMap<Int, Any>()
 
     /** 有界 LRU：当前章与相邻章可复用，避免长篇 EPUB 的块对象无限驻留。 */
-    private val chapterCache = object : LinkedHashMap<Int, List<Block>>(3, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<Block>>?): Boolean = size > 3
+    private val chapterCache = object : LinkedHashMap<Int, List<Block>>(5, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<Block>>?): Boolean = size > 5
     }
 
     private val fullPathRe = Regex("""full-path\s*=\s*"([^"]+)"""")
