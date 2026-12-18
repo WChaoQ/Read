@@ -88,6 +88,7 @@ fun ReaderSettingsSheet(
     onFontFamily: (Int) -> Unit,
     onPaper: (Int) -> Unit,
     onJustify: (Boolean) -> Unit,
+    onVerticalScroll: (Boolean) -> Unit = {},
     importedFonts: List<String> = emptyList(),
     onCustomFont: (String) -> Unit = {},
     showLineHeight: Boolean = true,
@@ -138,6 +139,30 @@ fun ReaderSettingsSheet(
                     .padding(top = 14.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
+                // ---------------------------------------------------------- 阅读方式
+                SectionLabel(Icons.Rounded.AutoStories, "阅读方式")
+                SettingsCard {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            listOf("上下滚动", "左右翻页").forEachIndexed { index, label ->
+                                val vertical = index == 0
+                                SegmentedButton(
+                                    selected = settings.verticalScroll == vertical,
+                                    onClick = { onVerticalScroll(vertical) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                                    label = { Text(label, fontSize = 13.sp) },
+                                )
+                            }
+                        }
+                        Text(
+                            if (settings.verticalScroll) "连续滚动正文，不按屏幕分页。" else "按屏幕分页，左右滑动切换页面。",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
                 // ---------------------------------------------------------- 文字与排版
                 SectionLabel(Icons.Rounded.FormatSize, "文字与排版")
                 SettingsCard {
