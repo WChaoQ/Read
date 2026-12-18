@@ -16,6 +16,8 @@ import com.wchaoq.reader.vm.SeekTarget
 fun EpubReaderView(
     blocks: List<Block>,
     chapterStartIndices: Set<Int> = emptySet(),
+    activeChapterStart: Int = 0,
+    activeChapterEnd: Int = blocks.size,
     style: ReaderStyle,
     vertical: Boolean,
     seek: SeekTarget?,
@@ -36,6 +38,8 @@ fun EpubReaderView(
     EpubBlockReader(
         blocks = blocks,
         chapterStartIndices = chapterStartIndices,
+        activeChapterStart = activeChapterStart,
+        activeChapterEnd = activeChapterEnd,
         style = style,
         vertical = vertical,
         seek = seek,

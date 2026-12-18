@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -102,6 +103,8 @@ data class PagesState(
     val pages: List<Page> = emptyList(),
     val complete: Boolean = false,
     val chapterId: Int = 0,
+    /** Global block index where this page window's chapter begins. */
+    val chapterStart: Int = 0,
 )
 
 /**
@@ -133,52 +136,84 @@ fun rememberPages(
     heightPx: Int,
     enabled: Boolean = true,
     chapterStartIndices: Set<Int> = emptySet(),
+    activeChapterStart: Int = 0,
+    activeChapterEnd: Int = blocks.size,
 ): State<PagesState> {
     val density = LocalDensity.current
     val resolver = LocalFontFamilyResolver.current
     val direction = LocalLayoutDirection.current
     val measurer = remember(resolver, density, direction) {
-        // 缓存加大：拖动字号/行距滑杆触发整章重排时，大部分块能直接命中缓存
         TextMeasurer(resolver, density, direction, cacheSize = 48)
     }
     val state = remember { mutableStateOf(PagesState()) }
-    // 同一时刻只允许一个后台分页在跑：TextMeasurer 并非线程安全
     val paginateMutex = remember { Mutex() }
     val chapterId = remember { mutableIntStateOf(0) }
+    // Cache only the current chapter and its immediate neighbors. The cache is tied to
+    // the exact typography/viewport snapshot, so stale pages can never survive reflow.
+    val pageCache = remember(blocks, style, widthPx, heightPx, enabled, chapterStartIndices) {
+        LinkedHashMap<Int, List<Page>>()
+    }
 
-    // 只在章节（blocks 身份）变化时递增；样式变化不递增
-    LaunchedEffect(blocks) { chapterId.intValue += 1 }
+    LaunchedEffect(blocks, activeChapterStart, enabled) { if (enabled) chapterId.intValue += 1 }
 
-    LaunchedEffect(blocks, style, widthPx, heightPx, enabled, chapterStartIndices) {
+    LaunchedEffect(blocks, style, widthPx, heightPx, enabled, chapterStartIndices, activeChapterStart, activeChapterEnd) {
         if (!enabled) {
-            // Continuous mode renders source blocks directly in LazyColumn. A single sentinel
-            // keeps the shared reader contract non-empty without allocating Page/Slice per block.
-            state.value = PagesState(blocks, listOf(Page(emptyList())), true, chapterId.intValue)
+            state.value = PagesState(blocks, listOf(Page(emptyList())), true, chapterId.intValue, activeChapterStart)
             return@LaunchedEffect
         }
-        if (blocks.isEmpty() || widthPx <= 0 || heightPx <= 0) {
-            state.value = PagesState(blocks, listOf(Page(emptyList())), true, chapterId.intValue)
+        val start = activeChapterStart.coerceIn(0, blocks.size)
+        val end = activeChapterEnd.coerceIn(start, blocks.size)
+        if (start == end || widthPx <= 0 || heightPx <= 0) {
+            state.value = PagesState(blocks, listOf(Page(emptyList())), true, chapterId.intValue, start)
             return@LaunchedEffect
         }
-        // 去抖：合并短时间内的连续变化（拖动行距/字号滑杆、窗口动画）
-        delay(30)
-        try {
-            val full = withContext(Dispatchers.Default) {
+
+        // Chapter boundaries are global block indices. Empty chapters are skipped by the
+        // ViewModel's active range; these sorted boundaries identify adjacent non-empty ranges.
+        val boundaries = (chapterStartIndices + 0 + blocks.size).sorted()
+        val previousStart = boundaries.lastOrNull { it < start } ?: start
+        val nextStart = boundaries.firstOrNull { it >= end }
+        val nextEnd = nextStart?.let { n -> boundaries.firstOrNull { it > n } ?: blocks.size }
+        val keep = buildSet {
+            add(start)
+            if (previousStart < start) add(previousStart)
+            if (nextStart != null) add(nextStart)
+        }
+        pageCache.keys.retainAll(keep)
+
+        suspend fun paginateRange(rangeStart: Int, rangeEnd: Int): List<Page> {
+            if (rangeStart >= rangeEnd) return listOf(Page(emptyList()))
+            val localPages = withContext(Dispatchers.Default) {
                 paginateMutex.withLock {
                     Paginator(measurer).paginate(
-                        blocks, style, density, widthPx, heightPx,
-                        chapterStartIndices = chapterStartIndices,
+                        blocks.subList(rangeStart, rangeEnd), style, density, widthPx, heightPx,
                         cancelled = { !coroutineContext.isActive },
                     )
                 }
             }
-            // 一次性发布完整结果：切章期间 UI 一直显示上一章，替换时块与页同批到达
-            state.value = PagesState(blocks, full, true, chapterId.intValue)
+            // Paginator works on a chapter-local sub-list; publish only full-book indices.
+            return localPages.map { page ->
+                Page(page.slices.map { slice -> slice.copy(blockIndex = slice.blockIndex + rangeStart) })
+            }
+        }
+
+        // A cached adjacent chapter is already fully paginated; publish it immediately.
+        // The previous unconditional delay added a visible pause at every chapter edge.
+        try {
+            val currentPages = pageCache[start] ?: paginateRange(start, end).also { pageCache[start] = it }
+            state.value = PagesState(blocks, currentPages, true, chapterId.intValue, start)
+
+            // Warm one chapter in either direction after the active chapter is usable.
+            if (previousStart < start && previousStart !in pageCache) {
+                paginateRange(previousStart, start).also { pageCache[previousStart] = it }
+            }
+            if (nextStart != null && nextEnd != null && nextStart < nextEnd && nextStart !in pageCache) {
+                paginateRange(nextStart, nextEnd).also { pageCache[nextStart] = it }
+            }
         } catch (c: CancellationException) {
             throw c
-        } catch (t: Throwable) {
-            // 任何排版异常都不允许击穿进程，降级为空结果
-            state.value = PagesState(blocks, emptyList(), true, chapterId.intValue)
+        } catch (_: Throwable) {
+            state.value = PagesState(blocks, emptyList(), true, chapterId.intValue, start)
         }
     }
     return state
@@ -503,6 +538,11 @@ private fun ContinuousReader(
     modifier: Modifier,
 ) {
     val last = blocks.lastIndex.coerceAtLeast(0)
+    // LazyList effects outlive ordinary recompositions. Keep their callbacks current:
+    // otherwise the effect may retain the initial onPageChanged closure (often while
+    // the restore seek is non-null), permanently suppressing chapter/progress updates.
+    val currentOnPageChanged by rememberUpdatedState(onPageChanged)
+    val currentOnScrollSample by rememberUpdatedState(onScrollSample)
     val carrySlices = bridge?.slices.orEmpty()
     val carryBlocks = bridge?.blocks.orEmpty()
     val carryEntries = remember(carrySlices, carryBlocks) {
@@ -546,7 +586,7 @@ private fun ContinuousReader(
 
     LaunchedEffect(listState, blocks, carryCount) {
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { item ->
-            onPageChanged((item - carryCount).coerceIn(0, last), blocks.size)
+            currentOnPageChanged((item - carryCount).coerceIn(0, last), blocks.size)
         }
     }
 
@@ -567,7 +607,7 @@ private fun ContinuousReader(
             } else {
                 entry?.slice?.start ?: 0
             }
-            onScrollSample(entry?.slice?.blockIndex ?: -1, characterOffset, fraction)
+            currentOnScrollSample(entry?.slice?.blockIndex ?: -1, characterOffset, fraction)
         }
     }
 

@@ -231,6 +231,8 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, importedFonts: List<St
                 EpubReaderView(
                     blocks = vm.doc.blocks,
                     chapterStartIndices = vm.chapterStartBlockIndices,
+                    activeChapterStart = vm.activeChapterStartBlock,
+                    activeChapterEnd = vm.activeChapterEndBlock,
                     style = style,
                     vertical = settings.verticalScroll,
                     seek = vm.seekRequest,
@@ -394,6 +396,8 @@ private class RelayoutMemo {
 internal fun EpubBlockReader(
     blocks: List<Block>,
     chapterStartIndices: Set<Int> = emptySet(),
+    activeChapterStart: Int = 0,
+    activeChapterEnd: Int = blocks.size,
     style: ReaderStyle,
     vertical: Boolean,
     seek: SeekTarget?,
@@ -446,6 +450,8 @@ internal fun EpubBlockReader(
             blocks, style, widthPx, heightPx,
             enabled = !vertical,
             chapterStartIndices = chapterStartIndices,
+            activeChapterStart = activeChapterStart,
+            activeChapterEnd = activeChapterEnd,
         )
         val pages = snapshot.pages
         // 渲染始终使用快照自带的块，与页一一对应，切章时不会出现「新块 + 旧页」残留帧
@@ -455,7 +461,7 @@ internal fun EpubBlockReader(
         val pagesReady = vertical || blocks.isEmpty() || pages.any { it.slices.isNotEmpty() }
         // 快照是否已追上当前章节：切章排版期间显示的仍是上一章，
         // 此时绝不能拿新章的定位请求去移动旧章阅读器（这正是「跳变」的来源之一）
-        val snapshotCurrent = shownBlocks === blocks
+        val snapshotCurrent = shownBlocks === blocks && snapshot.chapterStart == activeChapterStart
 
         // ---- 样式重排保持位置 ----
         // 刻意放在组合阶段同步执行：它一定早于子组合（LazyColumn / Pager）里
@@ -478,7 +484,7 @@ internal fun EpubBlockReader(
                 val relocated = if (vertical) {
                     // 切回连续模式：offset 是切换前记录的块内字符位置，
                     // 将它换算成 LazyColumn item 的归一化偏移，避免总回到段落开头。
-                    val textLength = blocks.getOrNull(relayout.blockIndex)?.text?.length ?: 0
+                    val textLength = blocks.getOrNull(relayout.blockIndex)?.let { style.display(it, false).length } ?: 0
                     val fraction = if (textLength > 0) {
                         relayout.offset.toFloat() / textLength.toFloat()
                     } else {
@@ -500,7 +506,7 @@ internal fun EpubBlockReader(
 
         // 切章瞬间：把续翻手势捕获到的「旧章末尾画面」交给新章列表复现。
         // 仅「连续滚动 + 向后续翻」启用；目录/书签跳章仍直接落到目标位置。
-        LaunchedEffect(blocks) {
+        LaunchedEffect(blocks, snapshot.chapterStart) {
             bridgeHolder.value = if (vertical && flipRef.forward) flipRef.bridge else null
             flipRef.forward = false
             flipRef.bridge = null
@@ -555,8 +561,8 @@ internal fun EpubBlockReader(
             if (bridgeHolder.value != null && target.ratio <= 0.001f) return@LaunchedEffect
             val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
             pageTarget = if (vertical) {
-                target.anchorBlock.takeIf { it in blocks.indices }
-                    ?: resolveContinuousTargetBlock(blocks.size, target.ratio)
+                target.anchorBlock.takeIf { it in activeChapterStart until activeChapterEnd }
+                    ?: (activeChapterStart + resolveContinuousTargetBlock(activeChapterEnd - activeChapterStart, target.ratio))
             } else if (byAnchor >= 0) {
                 byAnchor
             } else {
@@ -567,14 +573,14 @@ internal fun EpubBlockReader(
 
         // 阅读器实例创建时的起始页：切章瞬间直接落到目标页
         // （下一章开头 / 上一章末页），不再先显示第 0 页再动画跳过去
-        val initialPage = remember(snapshot.chapterId, vertical, pages) {
+        val initialPage = remember(snapshot.chapterId, snapshot.chapterStart, vertical, pages) {
             val target = seek
             when {
                 target != null -> {
                     val byAnchor = findPageByAnchor(pages, target.anchorBlock, target.anchorOffset)
                     if (vertical || pages.none { it.slices.isNotEmpty() }) {
-                        target.anchorBlock.takeIf { it in blocks.indices }
-                            ?: resolveContinuousTargetBlock(blocks.size, target.ratio)
+                        target.anchorBlock.takeIf { it in activeChapterStart until activeChapterEnd }
+                            ?: (activeChapterStart + resolveContinuousTargetBlock(activeChapterEnd - activeChapterStart, target.ratio))
                     } else {
                         byAnchor.takeIf { it >= 0 }
                             ?: (target.ratio.coerceIn(0f, 1f) * (pages.size - 1).coerceAtLeast(0)).roundToInt()
@@ -602,9 +608,12 @@ internal fun EpubBlockReader(
             return@BoxWithConstraints
         }
 
-        // chapterId 仅在切换章节时变化：阅读器状态随章重建并一次定位到位；
-        // 调整字号/行距不改变它，滚动位置得以保留
-        key(snapshot.chapterId, vertical) {
+        // Keep the reader and its PagerState alive across chapter changes. The page
+        // snapshot is replaced atomically by rememberPages, while PagerReader's
+        // targetPage effect moves the existing pager to the matching page. Recreating
+        // HorizontalPager at every chapter edge discarded its gesture/settling state
+        // and was a major source of the visible chapter-boundary pause.
+        key(vertical, blocks) {
             // 只在章节重建时取出衔接页；调字号/行距不重算，滚动位置得以保留
             val activeBridge = remember(snapshot.chapterId) { bridgeHolder.value }
             NativeReaderView(
@@ -624,10 +633,16 @@ internal fun EpubBlockReader(
                 },
                 onPageChanged = { page, total ->
                     memo.index = page
-                    val positionBlock = if (vertical) page else {
-                        pages.getOrNull(page)?.slices?.firstOrNull()?.blockIndex ?: -1
+                    // A continuous-list seek keeps the existing LazyColumn alive. Its
+                    // initial snapshot can still report the old visible item after a TOC
+                    // selection; do not let that stale callback roll the ViewModel back
+                    // to the previous chapter while the requested scroll is in flight.
+                    if (seek == null && pageTarget == null && !switchingMode) {
+                        val positionBlock = if (vertical) page else {
+                            pages.getOrNull(page)?.slices?.firstOrNull()?.blockIndex ?: -1
+                        }
+                        if (positionBlock >= 0) onPosition(positionBlock, total)
                     }
-                    if (positionBlock >= 0) onPosition(positionBlock, total)
                 },
                 onScrollSample = { b, o, f ->
                     // 定位进行中不上报：此时列表还停在旧索引，用新分页算出的锚点是错的，

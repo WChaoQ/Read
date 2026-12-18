@@ -105,6 +105,10 @@ class ReaderViewModel(
     private var chapterEnds: List<Int> = emptyList()
     var chapterStartBlockIndices: Set<Int> = emptySet()
         private set
+
+    /** Current chapter range in the shared full-book block coordinate system (end exclusive). */
+    val activeChapterStartBlock: Int get() = chapterStarts.getOrNull(state.chapterIndex) ?: 0
+    val activeChapterEndBlock: Int get() = chapterEnds.getOrNull(state.chapterIndex) ?: combinedBlocks.size
     private var pendingRestoreChapter: Int = -1
     private var pendingRestoreRatio: Float = 0f
     private var pendingRestoreAnchorBlock: Int = -1
@@ -158,7 +162,11 @@ class ReaderViewModel(
                         ?: error("无法读取源文件，可能已被移动或删除，请重新导入")
                     EpubBook.open(pfd)
                 }
-                withTimeoutOrNull(600) { settingsReady.await() }
+                // Settings normally arrive while the EPUB container is opening. Do not
+                // let a slow DataStore read hold the first page hostage: after a short
+                // grace period the reader can appear with defaults and reflow once the
+                // persisted settings arrive.
+                withTimeoutOrNull(200) { settingsReady.await() }
                 opening.await()
             }
             loadEpub(book, bookFile)
@@ -185,8 +193,12 @@ class ReaderViewModel(
         val starts = ArrayList<Int>(bookFile.chapters.size)
         val ends = ArrayList<Int>(bookFile.chapters.size)
         val all = ArrayList<com.wchaoq.reader.format.Block>()
-        val parseDispatcher = Dispatchers.IO.limitedParallelism(2)
-        bookFile.chapters.indices.chunked(2).forEach { batch ->
+        // Parse a few chapters concurrently: the full block stream is currently needed
+        // for global anchors and continuous scrolling, so bounded parallelism shortens
+        // startup without creating one coroutine per chapter or an unbounded memory spike.
+        val parseConcurrency = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val parseDispatcher = Dispatchers.IO.limitedParallelism(parseConcurrency)
+        bookFile.chapters.indices.chunked(parseConcurrency).forEach { batch ->
             val parsedBatch = coroutineScope {
                 batch.map { chapterIndex ->
                     async(parseDispatcher) { bookFile.chapterBlocks(chapterIndex) }
@@ -276,7 +288,9 @@ class ReaderViewModel(
         pendingRestoreAnchorOffset = 0
         pendingRestoreScrollFraction = 0f
         lastChapterRatio = ratio
-        lastAnchorBlock = globalAnchor - start
+        // Runtime anchors always use the full-book block coordinate system.
+        // Only the persisted Book field remains chapter-local for backward compatibility.
+        lastAnchorBlock = globalAnchor
         lastAnchorOffset = offset
         lastScrollFraction = fraction
 
@@ -339,7 +353,7 @@ class ReaderViewModel(
         if (state.chapterIndex !in epubBook.chapters.indices || seekRequest != null) return
         pendingRestoreChapter = state.chapterIndex
         pendingRestoreRatio = lastChapterRatio
-        pendingRestoreAnchorBlock = lastAnchorBlock
+        pendingRestoreAnchorBlock = persistedAnchorBlock()
         pendingRestoreAnchorOffset = lastAnchorOffset
         pendingRestoreScrollFraction = lastScrollFraction
         openChapter(state.chapterIndex, restore = true)
@@ -374,14 +388,9 @@ class ReaderViewModel(
      * 写盘瞬间读取这三个值，即可得到与排版无关的精确位置。
      */
     fun onScrollSample(block: Int, offset: Int, fraction: Float) {
-        if (block in combinedBlocks.indices && chapterStarts.isNotEmpty()) {
-            val chapter = resolveChapterIndexForBlock(chapterStarts, block)
-            // Persist the anchor relative to its chapter, preserving compatibility with
-            // existing reading-position records created before the full-book stream.
-            lastAnchorBlock = block - chapterStarts[chapter]
-        } else {
-            lastAnchorBlock = block
-        }
+        // UI samples and all in-memory navigation use one coordinate system: full-book indices.
+        // Conversion to the legacy chapter-local persisted field happens only at the storage edge.
+        lastAnchorBlock = block
         lastAnchorOffset = offset
         lastScrollFraction = fraction.coerceIn(0f, 1f)
     }
@@ -405,6 +414,14 @@ class ReaderViewModel(
         return runCatching { epub?.readImage(path) }.getOrNull()
     }
 
+    /** Convert the runtime full-book anchor to the legacy chapter-local storage format. */
+    private fun persistedAnchorBlock(): Int {
+        val global = lastAnchorBlock
+        if (global !in combinedBlocks.indices || chapterStarts.isEmpty()) return -1
+        val chapter = resolveChapterIndexForBlock(chapterStarts, global)
+        return global - chapterStarts[chapter]
+    }
+
     private fun progressKey(s: ReaderState, chapterRatio: Float) = ProgressKey(
         s.progress, s.chapterIndex, chapterRatio, s.pageIndex, s.totalPages,
         lastAnchorBlock, lastAnchorOffset,
@@ -424,7 +441,7 @@ class ReaderViewModel(
             try {
                 repo.updateProgress(
                     book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
-                    lastAnchorBlock, lastAnchorOffset, lastScrollFraction,
+                    persistedAnchorBlock(), lastAnchorOffset, lastScrollFraction,
                 )
                 // 只有真正写入成功后才记为已落盘；DataStore 短暂失败时允许后续重试。
                 lastPersistedKey = key
@@ -445,7 +462,7 @@ class ReaderViewModel(
         lastPersistedKey = progressKey(snapshot, lastChapterRatio)
         repo.persistProgressNow(
             book.id, snapshot.progress, snapshot.chapterIndex, lastChapterRatio,
-            lastAnchorBlock, lastAnchorOffset, lastScrollFraction,
+            persistedAnchorBlock(), lastAnchorOffset, lastScrollFraction,
         )
     }
 
@@ -458,9 +475,8 @@ class ReaderViewModel(
         val chapter = state.chapterIndex
         val start = chapterStarts.getOrNull(chapter) ?: return
         val end = chapterEnds.getOrNull(chapter) ?: return
-        val local = lastAnchorBlock.takeIf { it in 0 until (end - start) }
-            ?: ((end - start - 1).coerceAtLeast(0) * lastChapterRatio).toInt()
-        val global = start + local
+        val global = lastAnchorBlock.takeIf { it in start until end }
+            ?: (start + ((end - start - 1).coerceAtLeast(0) * lastChapterRatio).toInt())
         seekRequest = SeekTarget(
             ratio = lastChapterRatio,
             anchorBlock = global,
