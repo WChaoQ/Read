@@ -211,7 +211,8 @@ fun rememberPages(
             }
         } catch (c: CancellationException) {
             throw c
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
+            // Expected pagination failures become an empty/error state; never swallow JVM Errors.
             state.value = PagesState(blocks, emptyList(), true, chapterId.intValue, start)
         }
     }
