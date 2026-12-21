@@ -67,7 +67,9 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         var eocd = -1
         var i = window - 22
         while (i >= 0) {
-            if (buf[i] == 0x50.toByte() && buf[i + 1] == 0x4B.toByte() && buf[i + 2] == 0x05.toByte() && buf[i + 3] == 0x06.toByte()) {
+            if (buf[i] == 0x50.toByte() && buf[i + 1] == 0x4B.toByte() && buf[i + 2] == 0x05.toByte() && buf[i + 3] == 0x06.toByte() &&
+                i + 22 + u16(buf, i + 20) == window
+            ) {
                 eocd = i
                 break
             }
@@ -75,12 +77,17 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         }
         if (eocd < 0) throw IllegalArgumentException("不是有效的 ZIP / EPUB 文件")
 
+        val diskNumber = u16(buf, eocd + 4)
+        val directoryDisk = u16(buf, eocd + 6)
+        val entriesOnDisk = u16(buf, eocd + 8)
         val count = u16(buf, eocd + 10)
         val cdSizeLong = u32(buf, eocd + 12)
         val cdOffset = u32(buf, eocd + 16)
-        if (count == 0xFFFF || count > MAX_ENTRIES ||
+        val eocdOffset = fileSize - window + eocd
+        if (diskNumber != 0 || directoryDisk != 0 || entriesOnDisk != count ||
+            count == 0xFFFF || count > MAX_ENTRIES ||
             cdSizeLong > MAX_CENTRAL_DIRECTORY_BYTES ||
-            cdOffset + cdSizeLong > fileSize
+            cdOffset + cdSizeLong > eocdOffset
         ) {
             throw IllegalArgumentException("EPUB 目录过大或使用了暂不支持的 ZIP64 格式")
         }
@@ -134,7 +141,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         if (max <= 0) return ByteArray(0)
         val header = ByteArray(30)
         readFully(header, entry.headerOffset)
-        if (u32(header, 0) != 0x04034B50L) return null
+        if (u32(header, 0) != 0x04034B50L || u16(header, 8) != entry.method) return null
         val dataOffset = entry.headerOffset + 30 + u16(header, 26) + u16(header, 28)
         if (!hasValidDataRange(entry, dataOffset)) return null
         val want = minOf(max.toLong(), entry.size).toInt().coerceAtLeast(0)
