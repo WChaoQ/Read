@@ -180,6 +180,22 @@ class ZipChannelTest {
     }
 
     @Test
+    fun `rejects stored entry with corrupted payload CRC`() {
+        val payload = "integrity-check-payload".toByteArray()
+        val file = buildZip(linkedMapOf("raw.bin" to payload), stored = setOf("raw.bin"))
+        val bytes = file.readBytes()
+        val nameLength = (bytes[26].toInt() and 0xFF) or ((bytes[27].toInt() and 0xFF) shl 8)
+        val extraLength = (bytes[28].toInt() and 0xFF) or ((bytes[29].toInt() and 0xFF) shl 8)
+        val dataOffset = 30 + nameLength + extraLength
+        bytes[dataOffset] = (bytes[dataOffset].toInt() xor 0x01).toByte()
+        file.writeBytes(bytes)
+
+        ZipChannel(java.nio.channels.FileChannel.open(file.toPath(), java.nio.file.StandardOpenOption.READ)).use { zc ->
+            assertNull("CRC mismatch must not expose corrupted bytes", zc.read("raw.bin"))
+        }
+    }
+
+    @Test
     fun `closed channel rejects subsequent reads safely`() {
         val file = buildZip(linkedMapOf("a.txt" to "hello".toByteArray()))
         val channel = ZipChannel(
