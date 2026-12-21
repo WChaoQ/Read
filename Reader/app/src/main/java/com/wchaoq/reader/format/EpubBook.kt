@@ -332,7 +332,7 @@ class EpubBook private constructor(
         .replace(spaceRe, " ")
         .trim()
 
-    private fun safeText(parser: XmlPullParser): String? = runCatching { parser.nextText() }.getOrNull()
+    private fun safeText(parser: XmlPullParser): String? = try { parser.nextText() } catch (_: Exception) { null }
 
     companion object {
         private const val MAX_IMAGE_ENTRY_BYTES = 16L * 1024L * 1024L
