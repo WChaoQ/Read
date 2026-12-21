@@ -415,7 +415,7 @@ class ReaderViewModel(
     }
 
     fun imageBytes(path: String): ByteArray? {
-        return runCatching { epub?.readImage(path) }.getOrNull()
+        return try { epub?.readImage(path) } catch (_: Exception) { null }
     }
 
     /** All chapter bodies are parsed before publication, so scrolling needs no prefetch. */
@@ -528,7 +528,7 @@ class ReaderViewModel(
         loadJob = null
         persistJob = null
 
-        runCatching { epub?.close() }
+        try { epub?.close() } catch (_: Exception) { /* Best-effort release; do not mask fatal VM errors. */ }
         epub = null
 
         doc = RichDoc()
