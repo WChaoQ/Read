@@ -59,6 +59,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
             if (n <= 0) break
             read += n
         }
+        if (read != window) throw EOFException("ZIP 文件尾部读取不完整")
         val buf = tail.array()
         // 从后向前找 End Of Central Directory
         var eocd = -1
@@ -90,10 +91,13 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
             if (n <= 0) break
             got += n
         }
+        if (got != cdSize) throw EOFException("ZIP 中央目录读取不完整")
         val b = cd.array()
         var pos = 0
         repeat(count) {
-            if (pos + 46 > cdSize || u32(b, pos) != 0x02014B50L) return
+            if (pos.toLong() + 46L > cdSize || u32(b, pos) != 0x02014B50L) {
+                throw IllegalArgumentException("ZIP 中央目录条目损坏")
+            }
             val method = u16(b, pos + 10)
             val compSize = u32(b, pos + 20)
             val size = u32(b, pos + 24)
@@ -101,11 +105,19 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
             val extraLen = u16(b, pos + 30)
             val commentLen = u16(b, pos + 32)
             val localOffset = u32(b, pos + 42)
+            val recordEnd = pos.toLong() + 46L + nameLen + extraLen + commentLen
+            if (recordEnd > cdSize || localOffset + 30L > fileSize) {
+                throw IllegalArgumentException("ZIP 中央目录条目越界")
+            }
             val name = String(b, pos + 46, nameLen, Charsets.UTF_8)
-            entries[name] = Entry(name, method, compSize.toLong(), size.toLong(), localOffset.toLong())
+            if (name.isBlank() || entries.containsKey(name)) {
+                throw IllegalArgumentException("ZIP 条目名称为空或重复")
+            }
+            entries[name] = Entry(name, method, compSize, size, localOffset)
             lowerCaseNames.putIfAbsent(name.lowercase(Locale.ROOT), name)
-            pos += 46 + nameLen + extraLen + commentLen
+            pos = recordEnd.toInt()
         }
+        if (pos != cdSize) throw IllegalArgumentException("ZIP 中央目录长度与条目数量不一致")
     }
 
     /**
