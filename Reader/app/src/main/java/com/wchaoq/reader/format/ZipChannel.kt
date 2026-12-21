@@ -5,6 +5,7 @@ import java.io.EOFException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.zip.Inflater
+import java.util.zip.CRC32
 import java.util.Locale
 
 /**
@@ -19,6 +20,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         val method: Int,
         val compressedSize: Long,
         val size: Long,
+        val crc32: Long,
         val headerOffset: Long,
     )
 
@@ -101,6 +103,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
             val method = u16(b, pos + 10)
             val compSize = u32(b, pos + 20)
             val size = u32(b, pos + 24)
+            val crc32 = u32(b, pos + 16)
             val nameLen = u16(b, pos + 28)
             val extraLen = u16(b, pos + 30)
             val commentLen = u16(b, pos + 32)
@@ -113,7 +116,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
             if (name.isBlank() || entries.containsKey(name)) {
                 throw IllegalArgumentException("ZIP 条目名称为空或重复")
             }
-            entries[name] = Entry(name, method, compSize, size, localOffset)
+            entries[name] = Entry(name, method, compSize, size, crc32, localOffset)
             lowerCaseNames.putIfAbsent(name.lowercase(Locale.ROOT), name)
             pos = recordEnd.toInt()
         }
@@ -133,6 +136,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         readFully(header, entry.headerOffset)
         if (u32(header, 0) != 0x04034B50L) return null
         val dataOffset = entry.headerOffset + 30 + u16(header, 26) + u16(header, 28)
+        if (!hasValidDataRange(entry, dataOffset)) return null
         val want = minOf(max.toLong(), entry.size).toInt().coerceAtLeast(0)
         if (want == 0) return ByteArray(0)
         when (entry.method) {
@@ -193,11 +197,15 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
         val nameLen = u16(header, 26)
         val extraLen = u16(header, 28)
         val dataOffset = entry.headerOffset + 30 + nameLen + extraLen
+        if (u16(header, 8) != entry.method || !hasValidDataRange(entry, dataOffset)) return null
 
         return when (entry.method) {
             0 -> {
                 if (entry.size != entry.compressedSize) return null
-                ByteArray(entry.size.toInt()).also { readFully(it, dataOffset) }
+                ByteArray(entry.size.toInt()).also {
+                    readFully(it, dataOffset)
+                    if (!hasValidCrc(it, entry.crc32)) return null
+                }
             }
             // DEFLATE 直接从 FileChannel 分块喂给 Inflater，避免同时驻留整份压缩数据与解压数据。
             8 -> inflateFromChannel(entry, dataOffset)
@@ -207,7 +215,7 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
 
     private fun inflateFromChannel(entry: Entry, dataOffset: Long): ByteArray? {
         if (entry.size !in 0..MAX_UNCOMPRESSED_ENTRY_BYTES) return null
-        if (entry.size == 0L) return ByteArray(0)
+        if (entry.size == 0L) return ByteArray(0).takeIf { entry.crc32 == 0L }
         return runCatching {
             val inflater = Inflater(true)
             try {
@@ -235,11 +243,24 @@ class ZipChannel(private val channel: FileChannel) : Closeable {
                     }
                 }
                 // 不接受与中央目录声明长度不一致的条目，避免把截断/伪造内容交给解析器。
-                if (written == output.size && inflater.finished()) output else null
+                if (written == output.size && inflater.finished() && hasValidCrc(output, entry.crc32)) output else null
             } finally {
                 inflater.end()
             }
         }.getOrNull()
+    }
+
+    /** The compressed payload must remain wholly inside the source file. */
+    private fun hasValidDataRange(entry: Entry, dataOffset: Long): Boolean {
+        val fileSize = channel.size()
+        return dataOffset >= 0L && entry.compressedSize >= 0L &&
+            dataOffset <= fileSize && entry.compressedSize <= fileSize - dataOffset
+    }
+
+    private fun hasValidCrc(bytes: ByteArray, expected: Long): Boolean {
+        val crc = CRC32()
+        crc.update(bytes)
+        return crc.value == expected
     }
 
     private fun readFully(dst: ByteArray, position: Long, length: Int = dst.size) {
