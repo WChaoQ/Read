@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - refactor/reader-layout-engines
   pull_request:
 
 permissions:

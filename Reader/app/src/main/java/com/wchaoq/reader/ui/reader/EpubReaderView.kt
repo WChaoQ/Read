@@ -4,13 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import com.wchaoq.reader.format.Block
-import com.wchaoq.reader.ui.EpubBlockReader
+import com.wchaoq.reader.ui.ReaderCoordinator
 import com.wchaoq.reader.vm.SeekTarget
 
 /**
- * EPUB format renderer entry point.
- * EPUB's chapter/pagination policy is kept here at the format boundary while the
- * low-level block layout engine remains an internal reusable core primitive.
+ * EPUB format adapter. It passes the full-book source stream and chapter map to the
+ * reader coordinator; chapter navigation never replaces the continuous-mode list.
  */
 @Composable
 fun EpubReaderView(
@@ -35,7 +34,7 @@ fun EpubReaderView(
     marginPxDp: Int,
     topInset: Dp,
 ) {
-    EpubBlockReader(
+    ReaderCoordinator(
         blocks = blocks,
         chapterStartIndices = chapterStartIndices,
         activeChapterStart = activeChapterStart,
