@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - refactor/reader-layout-engines
+      - chore/android-official-skills-modernization
   pull_request:
 
 permissions:
