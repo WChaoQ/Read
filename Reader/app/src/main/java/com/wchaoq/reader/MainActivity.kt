@@ -1,6 +1,7 @@
 package com.wchaoq.reader
 
 import android.content.ComponentName
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -31,6 +32,7 @@ import com.wchaoq.reader.ui.SettingsScreen
 import com.wchaoq.reader.vm.LibraryViewModel
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import com.wchaoq.reader.ui.theme.ReaderShapes
 import com.wchaoq.reader.ui.theme.ReaderTypography
@@ -127,23 +129,35 @@ class MainActivity : ComponentActivity() {
         val shared = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(
-                @Suppress("DEPRECATION")
-                (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             )
-            Intent.ACTION_SEND_MULTIPLE -> {
-                @Suppress("DEPRECATION")
-                (intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList())
-            }
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(
+                intent,
+                Intent.EXTRA_STREAM,
+                Uri::class.java,
+            ).orEmpty()
             else -> emptyList()
         }
-        // 部分文件管理器只通过 ClipData 传递 URI；统一合并并去重，兼容单文件与多文件分享。
-        val clipped = buildList {
-            val clip = intent.clipData ?: return@buildList
-            for (index in 0 until clip.itemCount) {
-                clip.getItemAt(index).uri?.let(::add)
+        // 只从支持的文件打开/分享动作读取 ClipData，避免把无关 Intent 的附件当作导入请求。
+        val clipped = if (intent.action in setOf(
+                Intent.ACTION_VIEW,
+                Intent.ACTION_SEND,
+                Intent.ACTION_SEND_MULTIPLE,
+            )
+        ) {
+            buildList {
+                val clip = intent.clipData ?: return@buildList
+                for (index in 0 until clip.itemCount) {
+                    clip.getItemAt(index).uri?.let(::add)
+                }
             }
+        } else {
+            emptyList()
         }
-        return (shared + clipped).distinct()
+        // 文件导入只接受 ContentProvider URI；拒绝 file:// 等不受控路径输入。
+        return (shared + clipped)
+            .filter { it.scheme == ContentResolver.SCHEME_CONTENT }
+            .distinct()
     }
 }
 
