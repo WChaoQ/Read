@@ -147,6 +147,11 @@ internal fun PagerReader(
         modifier = modifier.fillMaxSize(),
         beyondViewportPageCount = 1,
         pageSpacing = 14.dp,
+        key = { pageIndex ->
+            pages[pageIndex].slices.firstOrNull()?.let { slice ->
+                "${slice.blockIndex}:${slice.start}:${slice.end}"
+            } ?: "empty:$pageIndex"
+        },
     ) { index ->
         val page = pages.getOrNull(index)
         if (page != null) {
