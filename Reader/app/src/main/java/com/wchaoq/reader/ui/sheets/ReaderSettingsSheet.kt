@@ -464,7 +464,7 @@ private fun PaperSwatch(
                     color = if (selected) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.outlineVariant,
                     shape = CircleShape,
-                )
+                ),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
