@@ -466,7 +466,7 @@ private fun PaperSwatch(
             if (selected) {
                 Icon(
                     Icons.Rounded.Check,
-                    contentDescription = "已选择",
+                    contentDescription = null,
                     tint = if (colors == null) MaterialTheme.colorScheme.primary else fg,
                     modifier = Modifier.size(22.dp),
                 )
