@@ -217,7 +217,7 @@ fun SettingsScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    Image(painterResource(item.second), item.first, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)))
+                                    Image(painterResource(item.second), null, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)))
                                     Text(item.first, style = MaterialTheme.typography.labelSmall,
                                         color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
