@@ -99,7 +99,7 @@ fun TocSheet(
                 }
             } else {
                 LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
-                    items(visible, key = { ids[it] }) { index ->
+                    items(visible, key = { ids[it] }, contentType = { "toc-row" }) { index ->
                         val item = toc[index]
                         val hasChildren = layout.hasChildren[index]
                         val isCollapsed = item.id in collapsed
