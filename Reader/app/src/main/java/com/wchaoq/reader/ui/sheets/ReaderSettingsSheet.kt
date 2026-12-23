@@ -1,6 +1,7 @@
 package com.wchaoq.reader.ui.sheets
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -274,7 +275,7 @@ fun ReaderSettingsSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             ) {
-                                items(importedFonts, key = { it }) { fontName ->
+                                items(importedFonts, key = { it }, contentType = { "font-chip" }) { fontName ->
                                     FilterChip(
                                         selected = settings.customFont == fontName,
                                         onClick = { onCustomFont(fontName) },
@@ -300,11 +301,14 @@ fun ReaderSettingsSheet(
                         Triple("夜间", 4, Paper.Dark),
                         Triple("纯黑", 5, Paper.PureBlack),
                     )
-                    LazyRow(
-                        Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(papers, key = { it.second }) { (label, index, colors) ->
+                        // Six fixed choices are cheaper as a regular Row than a virtualized LazyRow.
+                        papers.forEach { (label, index, colors) ->
                             PaperSwatch(
                                 label = label,
                                 colors = colors,
