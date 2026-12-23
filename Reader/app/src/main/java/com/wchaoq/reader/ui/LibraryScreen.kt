@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -233,7 +234,11 @@ fun LibraryScreen(
                                 Modifier.fillMaxWidth().height(116.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                    .combinedClickable(onClick = { onOpen(recentBook) })
+                                    .combinedClickable(
+                                        onClick = { onOpen(recentBook) },
+                                        onClickLabel = "继续阅读《${recentBook.title}》",
+                                        role = Role.Button,
+                                    )
                                     .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -297,7 +302,10 @@ fun LibraryScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .combinedClickable(
                                 onClick = { onOpen(book) },
+                                onClickLabel = "打开《${book.title}》",
                                 onLongClick = { pendingDelete = book },
+                                onLongClickLabel = "从书架移除《${book.title}》",
+                                role = Role.Button,
                             )
                             .padding(3.dp),
                     ) {
