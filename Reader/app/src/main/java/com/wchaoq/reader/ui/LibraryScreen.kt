@@ -178,7 +178,7 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                stickyHeader(key = "library-header") {
+                stickyHeader(key = "library-header", contentType = "library-header") {
                     Column(
                         modifier = Modifier.fillMaxWidth()
                             .background(MaterialTheme.colorScheme.background)
