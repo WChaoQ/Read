@@ -8,7 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -118,7 +119,11 @@ fun SettingsScreen(
                                 val index = rowIndex * 4 + columnIndex
                                 val selected = settings.themePreset == index
                                 Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                    .clickable { onThemePreset(index) }.padding(vertical = 8.dp),
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = { onThemePreset(index) },
+                                    ).padding(vertical = 8.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(Modifier.size(36.dp).clip(CircleShape).background(swatch)
                                         .border(if (selected) 2.dp else 1.dp,
@@ -204,7 +209,11 @@ fun SettingsScreen(
                                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                                         .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
                                         .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-                                        .clickable { onAppIcon(index) }.padding(vertical = 9.dp, horizontal = 3.dp),
+                                        .selectable(
+                                            selected = selected,
+                                            role = Role.RadioButton,
+                                            onClick = { onAppIcon(index) },
+                                        ).padding(vertical = 9.dp, horizontal = 3.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
