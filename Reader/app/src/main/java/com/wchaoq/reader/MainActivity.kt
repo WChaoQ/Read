@@ -3,6 +3,7 @@ package com.wchaoq.reader
 import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Intent
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,6 +33,8 @@ import com.wchaoq.reader.ui.SettingsScreen
 import com.wchaoq.reader.vm.LibraryViewModel
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import com.wchaoq.reader.ui.theme.ReaderShapes
@@ -60,8 +63,15 @@ class MainActivity : ComponentActivity() {
                 2 -> true
                 else -> isSystemInDarkTheme()
             }
-            val seed = SeedColors[settings.themePreset.coerceIn(0, SeedColors.lastIndex)].second
-            val colorScheme = remember(dark, settings.themePreset) { schemeFor(seed, dark) }
+            val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val useDynamicColor = settings.themePreset == SeedColors.size && dynamicColorAvailable
+            val seedIndex = settings.themePreset.coerceIn(0, SeedColors.lastIndex)
+            val seed = SeedColors[seedIndex].second
+            val colorScheme = if (useDynamicColor) {
+                if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            } else {
+                remember(dark, seedIndex) { schemeFor(seed, dark) }
+            }
             SideEffect {
                 window.statusBarColor = android.graphics.Color.TRANSPARENT
                 window.navigationBarColor = android.graphics.Color.TRANSPARENT
