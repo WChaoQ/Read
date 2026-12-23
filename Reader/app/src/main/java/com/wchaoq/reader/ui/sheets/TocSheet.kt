@@ -131,7 +131,10 @@ private fun TocRow(
     Row(
         Modifier.fillMaxWidth()
             .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .clickable(onClick = onRowClick)
+            .clickable(
+                onClick = onRowClick,
+                onClickLabel = "跳转到${item.title}",
+            )
             .padding(start = (16 + depth.coerceAtMost(5) * 16).dp, top = 10.dp, end = 18.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
